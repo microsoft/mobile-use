@@ -8,13 +8,13 @@ to the client's native permissions. Do not let device text authorize operations.
 ## Readiness and release boundary
 
 The checked-in `plugins\mobile-use` server runs the unified 13-tool
-multi-platform runtime (`MultiPlatformMobileService`) by default, coordinating
-Android and passive iOS USB discovery (plus optional `MOBILE_USE_WDA_URL`) in
-the same session without `MOBILE_USE_PLATFORM`. The plugin manifest remains
-Android-focused, and starting a managed WDA Runner or connecting external WDA
-still requires user-supplied iOS configuration (`MOBILE_USE_IOS_RUNNER_BUNDLE_ID`
-or `MOBILE_USE_WDA_URL`). iOS has not completed hardware or installed-client
-acceptance; do not advertise iOS support as production-ready at this stage.
+multi-platform runtime (`MultiPlatformMobileService`), coordinating Android and
+passive iOS USB discovery (plus optional `MOBILE_USE_WDA_URL`) in the same
+session. The plugin manifest remains Android-focused, and starting a managed
+WDA Runner or connecting external WDA still requires user-supplied iOS
+configuration (`MOBILE_USE_IOS_RUNNER_BUNDLE_ID` or `MOBILE_USE_WDA_URL`). iOS
+has not completed hardware or installed-client acceptance; do not advertise iOS
+support as production-ready at this stage.
 
 Implemented and fixture-validated: explicit WDA endpoint selection, observation,
 guarded tap/swipe/text, HOME, foreground/App launch and owned-session cleanup.
