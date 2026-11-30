@@ -10,6 +10,14 @@ import type {
 
 export type MobilePlatform = "android" | "ios";
 
+export type TargetDisposition = "retired" | "cleared";
+
+export type TargetDisposedHandler = (
+  token: string,
+  disposition: TargetDisposition,
+  meta?: { iosManaged?: boolean },
+) => void;
+
 export interface PlatformFilterOptions {
   platform?: MobilePlatform;
 }
@@ -120,6 +128,7 @@ interface CommonTargetMethods {
 
 export interface AndroidMobileService extends CommonTargetMethods {
   readonly platform: "android";
+  onTargetDisposed?: TargetDisposedHandler;
   doctor(signal?: AbortSignal): Promise<AndroidDoctor>;
   listDevices(signal?: AbortSignal): Promise<DeviceEndpoint[]>;
   selectDevice(endpointId: string, signal?: AbortSignal): Promise<SelectedTarget>;
@@ -131,6 +140,8 @@ export interface AndroidMobileService extends CommonTargetMethods {
 export interface IosMobileService extends CommonTargetMethods {
   readonly platform: "ios";
   readonly iosRuntime?: (action: IosRuntimeAction, signal?: AbortSignal) => Promise<IosRuntimeStatus>;
+  readonly prefersExternalSetup?: boolean;
+  onTargetDisposed?: TargetDisposedHandler;
   doctor(signal?: AbortSignal): Promise<IosDoctor>;
   listDevices(signal?: AbortSignal): Promise<DeviceEndpoint[]>;
   selectDevice(endpointId: string, signal?: AbortSignal): Promise<IosSelectedTarget>;
@@ -142,6 +153,7 @@ export interface IosMobileService extends CommonTargetMethods {
 export interface MultiPlatformService extends CommonTargetMethods {
   readonly platform: "multi-platform";
   readonly iosManaged: boolean;
+  readonly defaultIosManaged?: boolean;
   iosRuntime(action: IosRuntimeAction, signal?: AbortSignal): Promise<IosRuntimeStatus>;
   doctor(options?: PlatformFilterOptions | AbortSignal, signal?: AbortSignal): Promise<MultiPlatformDoctor>;
   listDevices(options?: PlatformFilterOptions | AbortSignal, signal?: AbortSignal): Promise<MultiPlatformDeviceList>;

@@ -1,6 +1,12 @@
 import { checkCancelled, MobileUseError, publicError } from "./errors.js";
 import type { ErrorCode } from "./errors.js";
-import { iosSetup, managedIosSetup, setupForIosDevices, setupForIosError } from "./ios/setup.js";
+import {
+  getIosErrorBinding,
+  isManagedIosEndpointId,
+  setupForIosDevices,
+  setupForIosDoctor,
+  setupForIosError,
+} from "./ios/setup.js";
 import type { IosRuntimeAction, IosRuntimeStatus } from "./ios/runtime.js";
 import type {
   AndroidMobileService,
@@ -17,6 +23,7 @@ import type {
   MultiPlatformDoctor,
   MultiPlatformService,
   PlatformFilterOptions,
+  TargetDisposition,
 } from "./mobile-service.js";
 import type { AndroidSetupGuidance } from "./prompts/android/setup.js";
 import type { IosSetupGuidance } from "./prompts/multi-platform/ios-setup.js";
@@ -55,22 +62,49 @@ interface ActiveTokenRecord {
   platform: MobilePlatform;
   endpointId: string;
   deviceKey: string | null;
+  iosManaged: boolean;
+}
+
+interface RetiredTokenRecord {
+  platform: MobilePlatform;
+  iosManaged: boolean;
+}
+
+export interface RoutedErrorContext {
+  platform: MobilePlatform;
+  iosManaged?: boolean;
 }
 
 export interface MultiPlatformServiceOptions {
   hasExplicitIosConfig?: boolean;
 }
 
-const routedErrorPlatforms = new WeakMap<MobileUseError, MobilePlatform>();
+const routedErrors = new WeakMap<MobileUseError, RoutedErrorContext>();
 
-export function tagErrorPlatform(error: unknown, platform: MobilePlatform): MobileUseError {
+export function tagErrorPlatform(
+  error: unknown,
+  platform: MobilePlatform,
+  iosManaged?: boolean,
+): MobileUseError {
   const failure = publicError(error);
-  routedErrorPlatforms.set(failure, platform);
+  const existing = routedErrors.get(failure);
+  const resolvedIosManaged =
+    iosManaged ??
+    existing?.iosManaged ??
+    (platform === "ios" ? (getIosErrorBinding(error) ?? getIosErrorBinding(failure)) : undefined);
+  routedErrors.set(failure, {
+    platform,
+    ...(resolvedIosManaged !== undefined ? { iosManaged: resolvedIosManaged } : {}),
+  });
   return failure;
 }
 
+export function getRoutedErrorContext(error: unknown): RoutedErrorContext | undefined {
+  return error instanceof MobileUseError ? routedErrors.get(error) : undefined;
+}
+
 export function getRoutedErrorPlatform(error: unknown): MobilePlatform | undefined {
-  return error instanceof MobileUseError ? routedErrorPlatforms.get(error) : undefined;
+  return getRoutedErrorContext(error)?.platform;
 }
 
 export class MultiPlatformFailureError extends MobileUseError {
@@ -116,7 +150,9 @@ function normalizeEndpointPlatform(endpoint: DeviceEndpoint, platform: MobilePla
 export class MultiPlatformMobileService implements MultiPlatformService {
   readonly platform = "multi-platform" as const;
   private readonly activeTokens = new Map<string, ActiveTokenRecord>();
-  private readonly retiredTokens = new Map<string, MobilePlatform>();
+  private readonly retiredTokens = new Map<string, RetiredTokenRecord>();
+  private readonly pendingDisposed = new Map<string, { disposition: TargetDisposition; iosManaged?: boolean }>();
+  private inFlightSelections = 0;
   private readonly hasExplicitIosConfig: boolean;
   private stopped = false;
 
@@ -126,10 +162,24 @@ export class MultiPlatformMobileService implements MultiPlatformService {
     options: MultiPlatformServiceOptions = {},
   ) {
     this.hasExplicitIosConfig = options.hasExplicitIosConfig ?? false;
+    const previousAndroidDisposed = this.androidService.onTargetDisposed;
+    this.androidService.onTargetDisposed = (token, disposition, meta) => {
+      previousAndroidDisposed?.(token, disposition, meta);
+      this.handleBackendTargetDisposed(token, "android", disposition, meta);
+    };
+    const previousIosDisposed = this.iosService.onTargetDisposed;
+    this.iosService.onTargetDisposed = (token, disposition, meta) => {
+      previousIosDisposed?.(token, disposition, meta);
+      this.handleBackendTargetDisposed(token, "ios", disposition, meta);
+    };
   }
 
   get iosManaged(): boolean {
     return this.iosService.iosRuntime !== undefined;
+  }
+
+  get defaultIosManaged(): boolean {
+    return this.iosManaged && !Boolean(this.iosService.prefersExternalSetup);
   }
 
   private ensureRunning(signal?: AbortSignal): void {
@@ -143,10 +193,40 @@ export class MultiPlatformMobileService implements MultiPlatformService {
     checkCancelled(signal);
   }
 
-  private recordRetired(token: string, platform: MobilePlatform): void {
+  private handleBackendTargetDisposed(
+    token: string,
+    platform: MobilePlatform,
+    disposition: TargetDisposition,
+    meta?: { iosManaged?: boolean },
+  ): void {
+    if (disposition === "cleared") {
+      this.activeTokens.delete(token);
+      this.retiredTokens.delete(token);
+      if (this.inFlightSelections > 0) {
+        this.pendingDisposed.set(token, { disposition });
+      }
+      return;
+    }
+    const active = this.activeTokens.get(token);
+    const retired = this.retiredTokens.get(token);
+    if (active || retired) {
+      this.recordRetired(
+        token,
+        platform,
+        meta?.iosManaged ?? active?.iosManaged ?? retired?.iosManaged ?? false,
+      );
+    } else if (this.inFlightSelections > 0) {
+      this.pendingDisposed.set(token, {
+        disposition,
+        ...(meta?.iosManaged !== undefined ? { iosManaged: meta.iosManaged } : {}),
+      });
+    }
+  }
+
+  private recordRetired(token: string, platform: MobilePlatform, iosManaged = false): void {
     this.activeTokens.delete(token);
     this.retiredTokens.delete(token);
-    this.retiredTokens.set(token, platform);
+    this.retiredTokens.set(token, { platform, iosManaged });
     while (this.retiredTokens.size > MAX_RETIRED_TOKENS) {
       const oldest = this.retiredTokens.keys().next().value;
       if (oldest === undefined) break;
@@ -154,9 +234,9 @@ export class MultiPlatformMobileService implements MultiPlatformService {
     }
   }
 
-  private resolveTokenOwner(targetToken: string): MobilePlatform {
+  private resolveTokenOwner(targetToken: string): RetiredTokenRecord {
     const active = this.activeTokens.get(targetToken);
-    if (active) return active.platform;
+    if (active) return { platform: active.platform, iosManaged: active.iosManaged };
     const retired = this.retiredTokens.get(targetToken);
     if (retired) return retired;
     throw new MobileUseError(
@@ -177,22 +257,30 @@ export class MultiPlatformMobileService implements MultiPlatformService {
     this.ensureRunning(signal);
     const owner = this.resolveTokenOwner(targetToken);
     try {
-      return owner === "ios" ? await handlers.ios() : await handlers.android();
+      return owner.platform === "ios" ? await handlers.ios() : await handlers.android();
     } catch (error) {
-      const failure = tagErrorPlatform(error, owner);
+      const failure = tagErrorPlatform(
+        error,
+        owner.platform,
+        owner.platform === "ios" ? owner.iosManaged : undefined,
+      );
       if (failure.code === "TARGET_NOT_SELECTED") {
         this.activeTokens.delete(targetToken);
         this.retiredTokens.delete(targetToken);
       } else if (failure.code === "STALE_TARGET" || failure.code === "TRANSPORT_LOST") {
         if (this.activeTokens.has(targetToken)) {
-          this.recordRetired(targetToken, owner);
+          this.recordRetired(targetToken, owner.platform, owner.iosManaged);
         }
       }
       throw failure;
     }
   }
 
-  private chooseDualFailurePrimary(androidFailure: MobileUseError, iosFailure: MobileUseError): {
+  private chooseDualFailurePrimary(
+    androidFailure: MobileUseError,
+    iosFailure: MobileUseError,
+    iosFailureManaged: boolean,
+  ): {
     primary: MobileUseError;
     setup: AndroidSetupGuidance | IosSetupGuidance | MultiPlatformSetupGuidance;
   } {
@@ -208,7 +296,7 @@ export class MultiPlatformMobileService implements MultiPlatformService {
     if (iosConfigured && !androidConfigured) {
       return {
         primary: iosFailure,
-        setup: setupForIosError(iosFailure.code, this.iosManaged) ?? multiPlatformHostSetup,
+        setup: setupForIosError(iosFailure.code, iosFailureManaged) ?? multiPlatformHostSetup,
       };
     }
     return {
@@ -235,16 +323,16 @@ export class MultiPlatformMobileService implements MultiPlatformService {
     }
 
     if (platform === "ios") {
-      const defaultIosSetup = this.iosManaged ? managedIosSetup : iosSetup;
       try {
         const ios = await this.iosService.doctor(signal);
+        const setup = setupForIosDoctor(ios);
         return {
           ...ios,
-          platforms: { ios: { ...ios, setup: defaultIosSetup } },
-          setup: defaultIosSetup,
+          platforms: { ios: { ...ios, setup } },
+          setup,
         };
       } catch (error) {
-        throw tagErrorPlatform(error, "ios");
+        throw tagErrorPlatform(error, "ios", getIosErrorBinding(error) ?? this.defaultIosManaged);
       }
     }
 
@@ -260,7 +348,6 @@ export class MultiPlatformMobileService implements MultiPlatformService {
       throw publicError(iosSettled.reason);
     }
 
-    const defaultIosSetup = this.iosManaged ? managedIosSetup : iosSetup;
     const androidEntry: AndroidPlatformDoctor = androidSettled.status === "fulfilled"
       ? { ...androidSettled.value, setup: phoneSetup }
       : (() => {
@@ -274,11 +361,15 @@ export class MultiPlatformMobileService implements MultiPlatformService {
           };
         })();
 
+    const iosFailureManaged = iosSettled.status === "rejected"
+      ? (getIosErrorBinding(iosSettled.reason) ?? this.defaultIosManaged)
+      : this.defaultIosManaged;
+
     const iosEntry: IosPlatformDoctor = iosSettled.status === "fulfilled"
-      ? { ...iosSettled.value, setup: defaultIosSetup }
+      ? { ...iosSettled.value, setup: setupForIosDoctor(iosSettled.value) }
       : (() => {
-          const failure = publicError(iosSettled.reason);
-          const setup = setupForIosError(failure.code, this.iosManaged);
+          const failure = tagErrorPlatform(iosSettled.reason, "ios", iosFailureManaged);
+          const setup = setupForIosError(failure.code, iosFailureManaged);
           return {
             status: "unavailable" as const,
             platform: "ios" as const,
@@ -289,8 +380,8 @@ export class MultiPlatformMobileService implements MultiPlatformService {
 
     if (androidSettled.status === "rejected" && iosSettled.status === "rejected") {
       const androidFailure = publicError(androidSettled.reason);
-      const iosFailure = publicError(iosSettled.reason);
-      const { primary, setup } = this.chooseDualFailurePrimary(androidFailure, iosFailure);
+      const iosFailure = tagErrorPlatform(iosSettled.reason, "ios", iosFailureManaged);
+      const { primary, setup } = this.chooseDualFailurePrimary(androidFailure, iosFailure, iosFailureManaged);
       throw new MultiPlatformFailureError(primary, { android: androidEntry, ios: iosEntry }, setup);
     }
 
@@ -299,7 +390,7 @@ export class MultiPlatformMobileService implements MultiPlatformService {
       ? multiPlatformHostSetup
       : androidSettled.status === "fulfilled"
         ? phoneSetup
-        : defaultIosSetup;
+        : setupForIosDoctor(iosSettled.status === "fulfilled" ? iosSettled.value : ({ status: "runtime-not-ready" } as never));
 
     return {
       status: bothReady ? "ready" : "partial",
@@ -346,12 +437,13 @@ export class MultiPlatformMobileService implements MultiPlatformService {
           "Remove MOBILE_USE_IOS_RUNTIME=external (or set MOBILE_USE_IOS_RUNTIME=managed) and configure MOBILE_USE_IOS_RUNNER_BUNDLE_ID before calling mobile_ios_runtime.",
         ),
         "ios",
+        true,
       );
     }
     try {
       return await this.iosService.iosRuntime(action, signal);
     } catch (error) {
-      throw tagErrorPlatform(error, "ios");
+      throw tagErrorPlatform(error, "ios", true);
     }
   }
 
@@ -381,14 +473,14 @@ export class MultiPlatformMobileService implements MultiPlatformService {
       try {
         const devices = (await this.iosService.listDevices(signal))
           .map((device) => normalizeEndpointPlatform(device, "ios"));
-        const setup = setupForIosDevices(devices, this.iosManaged);
+        const setup = setupForIosDevices(devices, this.defaultIosManaged);
         return {
           devices,
           platforms: { ios: { status: "ok", platform: "ios", deviceCount: devices.length, setup } },
           setup,
         };
       } catch (error) {
-        throw tagErrorPlatform(error, "ios");
+        throw tagErrorPlatform(error, "ios", getIosErrorBinding(error) ?? this.defaultIosManaged);
       }
     }
 
@@ -424,11 +516,20 @@ export class MultiPlatformMobileService implements MultiPlatformService {
           };
         })();
 
+    const iosFailureManaged = iosSettled.status === "rejected"
+      ? (getIosErrorBinding(iosSettled.reason) ?? this.defaultIosManaged)
+      : this.defaultIosManaged;
+
     const iosEntry: IosPlatformDevices = iosSettled.status === "fulfilled"
-      ? { status: "ok", platform: "ios", deviceCount: iosDevices.length, setup: setupForIosDevices(iosDevices, this.iosManaged) }
+      ? {
+          status: "ok",
+          platform: "ios",
+          deviceCount: iosDevices.length,
+          setup: setupForIosDevices(iosDevices, this.defaultIosManaged),
+        }
       : (() => {
-          const failure = publicError(iosSettled.reason);
-          const setup = setupForIosError(failure.code, this.iosManaged);
+          const failure = tagErrorPlatform(iosSettled.reason, "ios", iosFailureManaged);
+          const setup = setupForIosError(failure.code, iosFailureManaged);
           return {
             status: "unavailable" as const,
             platform: "ios" as const,
@@ -439,8 +540,8 @@ export class MultiPlatformMobileService implements MultiPlatformService {
 
     if (androidSettled.status === "rejected" && iosSettled.status === "rejected") {
       const androidFailure = publicError(androidSettled.reason);
-      const iosFailure = publicError(iosSettled.reason);
-      const { primary, setup } = this.chooseDualFailurePrimary(androidFailure, iosFailure);
+      const iosFailure = tagErrorPlatform(iosSettled.reason, "ios", iosFailureManaged);
+      const { primary, setup } = this.chooseDualFailurePrimary(androidFailure, iosFailure, iosFailureManaged);
       throw new MultiPlatformFailureError(primary, { android: androidEntry, ios: iosEntry }, setup);
     }
 
@@ -450,13 +551,13 @@ export class MultiPlatformMobileService implements MultiPlatformService {
     if (selectableCount > 0) {
       setup = buildMultiPlatformSelectDeviceSetup(selectableCount);
     } else if (devices.length > 0 && androidDevices.length === 0) {
-      setup = setupForIosDevices(iosDevices, this.iosManaged);
+      setup = setupForIosDevices(iosDevices, this.defaultIosManaged);
     } else if (devices.length > 0 && iosDevices.length === 0) {
       setup = setupForDevices(androidDevices);
     } else if (androidSettled.status === "fulfilled" && iosSettled.status === "rejected") {
       setup = setupForDevices(androidDevices);
     } else if (iosSettled.status === "fulfilled" && androidSettled.status === "rejected") {
-      setup = setupForIosDevices(iosDevices, this.iosManaged);
+      setup = setupForIosDevices(iosDevices, this.defaultIosManaged);
     } else {
       setup = multiPlatformHostSetup;
     }
@@ -471,59 +572,82 @@ export class MultiPlatformMobileService implements MultiPlatformService {
   async selectDevice(endpointId: string, signal?: AbortSignal): Promise<SelectedTarget | IosSelectedTarget> {
     this.ensureRunning(signal);
     const targetPlatform: MobilePlatform = endpointId.startsWith("ios:") ? "ios" : "android";
+    this.inFlightSelections += 1;
+    try {
+      if (targetPlatform === "ios") {
+        const requestedManaged = isManagedIosEndpointId(endpointId) ? this.iosManaged : false;
+        try {
+          const selected = await this.iosService.selectDevice(endpointId, signal);
+          const endpointManaged = isManagedIosEndpointId(selected.endpoint.endpointId) || selected.identity.udid !== undefined;
+          const deviceKey = selected.identity.udid ?? null;
+          for (const [existingToken, entry] of [...this.activeTokens.entries()]) {
+            if (
+              entry.platform === "ios" &&
+              existingToken !== selected.targetToken &&
+              (entry.endpointId === selected.endpoint.endpointId || (deviceKey !== null && entry.deviceKey === deviceKey))
+            ) {
+              this.recordRetired(existingToken, "ios", entry.iosManaged);
+            }
+          }
+          const pending = this.pendingDisposed.get(selected.targetToken);
+          this.pendingDisposed.delete(selected.targetToken);
+          if (pending?.disposition === "retired") {
+            this.recordRetired(selected.targetToken, "ios", pending.iosManaged ?? endpointManaged);
+          } else if (pending?.disposition !== "cleared") {
+            this.retiredTokens.delete(selected.targetToken);
+            this.activeTokens.set(selected.targetToken, {
+              platform: "ios",
+              endpointId: selected.endpoint.endpointId,
+              deviceKey,
+              iosManaged: endpointManaged,
+            });
+          }
+          return {
+            ...selected,
+            endpoint: normalizeEndpointPlatform(selected.endpoint, "ios"),
+          };
+        } catch (error) {
+          throw tagErrorPlatform(error, "ios", getIosErrorBinding(error) ?? requestedManaged);
+        }
+      }
 
-    if (targetPlatform === "ios") {
       try {
-        const selected = await this.iosService.selectDevice(endpointId, signal);
-        const deviceKey = selected.identity.udid ?? null;
+        const selected = await this.androidService.selectDevice(endpointId, signal);
+        const deviceKey = selected.identity.hardwareSerial;
         for (const [existingToken, entry] of [...this.activeTokens.entries()]) {
           if (
-            entry.platform === "ios" &&
+            entry.platform === "android" &&
             existingToken !== selected.targetToken &&
             (entry.endpointId === selected.endpoint.endpointId || (deviceKey !== null && entry.deviceKey === deviceKey))
           ) {
-            this.recordRetired(existingToken, "ios");
+            this.recordRetired(existingToken, "android");
           }
         }
-        this.retiredTokens.delete(selected.targetToken);
-        this.activeTokens.set(selected.targetToken, {
-          platform: "ios",
-          endpointId: selected.endpoint.endpointId,
-          deviceKey,
-        });
+        const pending = this.pendingDisposed.get(selected.targetToken);
+        this.pendingDisposed.delete(selected.targetToken);
+        if (pending?.disposition === "retired") {
+          this.recordRetired(selected.targetToken, "android");
+        } else if (pending?.disposition !== "cleared") {
+          this.retiredTokens.delete(selected.targetToken);
+          this.activeTokens.set(selected.targetToken, {
+            platform: "android",
+            endpointId: selected.endpoint.endpointId,
+            deviceKey,
+            iosManaged: false,
+          });
+        }
         return {
           ...selected,
-          endpoint: normalizeEndpointPlatform(selected.endpoint, "ios"),
+          endpoint: normalizeEndpointPlatform(selected.endpoint, "android"),
         };
       } catch (error) {
-        throw tagErrorPlatform(error, "ios");
+        throw tagErrorPlatform(error, "android");
       }
-    }
-
-    try {
-      const selected = await this.androidService.selectDevice(endpointId, signal);
-      const deviceKey = selected.identity.hardwareSerial;
-      for (const [existingToken, entry] of [...this.activeTokens.entries()]) {
-        if (
-          entry.platform === "android" &&
-          existingToken !== selected.targetToken &&
-          (entry.endpointId === selected.endpoint.endpointId || (deviceKey !== null && entry.deviceKey === deviceKey))
-        ) {
-          this.recordRetired(existingToken, "android");
-        }
+    } finally {
+      this.inFlightSelections -= 1;
+      if (this.inFlightSelections === 0) {
+        this.pendingDisposed.clear();
       }
-      this.retiredTokens.delete(selected.targetToken);
-      this.activeTokens.set(selected.targetToken, {
-        platform: "android",
-        endpointId: selected.endpoint.endpointId,
-        deviceKey,
-      });
-      return {
-        ...selected,
-        endpoint: normalizeEndpointPlatform(selected.endpoint, "android"),
-      };
-    } catch (error) {
-      throw tagErrorPlatform(error, "android");
     }
   }
 

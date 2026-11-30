@@ -17,7 +17,7 @@ import {
 import { createMobileService } from "../src/service-factory.js";
 import { createMobileUseServer } from "../src/tools.js";
 import { createAndroidMobileUseServer } from "../src/tools-android.js";
-import { editField, FakeAdb, FakeMonitors, hasCode, hierarchy, USB, USB_LINE } from "./helpers.js";
+import { editField, FakeAdb, FakeMonitors, hasCode, hierarchy, procNetTcpFixture, USB, USB_LINE } from "./helpers.js";
 import { createIosFixture } from "./ios-fixture.js";
 import { IOS_ENDPOINT, runtimeFixture, waitRuntimeState } from "./ios-runtime-fixture.js";
 
@@ -79,9 +79,87 @@ test("createMobileService ignores MOBILE_USE_PLATFORM and supports external WDA 
   assert.equal(combinedDoctor.platforms.android.status, "unavailable");
   assert.equal(combinedDoctor.platforms.ios.status, "ready");
   assert.equal(combinedDoctor.platforms.ios.platform, "ios");
+  assert.match(JSON.stringify(combinedDoctor.platforms.ios.setup), /MOBILE_USE_WDA_URL/);
+  assert.doesNotMatch(JSON.stringify(combinedDoctor.platforms.ios.setup), /MOBILE_USE_IOS_RUNNER_BUNDLE_ID/);
 
   const iosOnlyDoctor = await defaultCoexistenceService.doctor({ platform: "ios" });
   assert.equal("platform" in iosOnlyDoctor && iosOnlyDoctor.platform, "ios");
+  assert.match(JSON.stringify(iosOnlyDoctor.setup), /MOBILE_USE_WDA_URL/);
+  assert.doesNotMatch(JSON.stringify(iosOnlyDoctor.setup), /MOBILE_USE_IOS_RUNNER_BUNDLE_ID/);
+});
+
+test("default createMobileService with only MOBILE_USE_WDA_URL emits external WDA setup across listDevices, doctor, and MCP errors", async (t) => {
+  const iosHttp = await createIosFixture();
+  let iosHttpClosed = false;
+  const service = createMobileService({
+    MOBILE_USE_ADB_PATH: missingAdbPath,
+    MOBILE_USE_WDA_URL: iosHttp.url,
+  });
+  const server = createMobileUseServer(service);
+  const client = new Client({ name: "external-wda-default-check", version: "0.1.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  t.after(async () => {
+    await client.close();
+    await server.close();
+    await service.stop();
+    if (!iosHttpClosed) {
+      await iosHttp.close();
+    }
+  });
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+
+  const unfilteredList = payload(await client.callTool({ name: "mobile_list_devices", arguments: {} }));
+  assert.ok(isRecord(unfilteredList.platforms) && isRecord(unfilteredList.platforms.ios));
+  assert.match(JSON.stringify(unfilteredList.platforms.ios.setup), /configured WDA endpoint/);
+  assert.doesNotMatch(JSON.stringify(unfilteredList.platforms.ios.setup), /discovered USB iOS endpoints/);
+
+  const iosFilteredList = payload(await client.callTool({
+    name: "mobile_list_devices",
+    arguments: { platform: "ios" },
+  }));
+  assert.match(JSON.stringify(iosFilteredList.setup), /configured WDA endpoint/);
+  assert.doesNotMatch(JSON.stringify(iosFilteredList.setup), /discovered USB iOS endpoints/);
+
+  const devices = iosFilteredList.devices as Array<{ endpointId: string }>;
+  assert.equal(devices.length, 1);
+  const wdaEndpointId = devices[0]!.endpointId;
+  const selected = payload(await client.callTool({
+    name: "mobile_select_device",
+    arguments: { endpointId: wdaEndpointId },
+  }));
+  const wdaToken = String(selected.targetToken);
+
+  // Shut down external WDA server so active-token operations and subsequent discovery fail
+  await iosHttp.close();
+  iosHttpClosed = true;
+
+  const brokenObserve = await client.callTool({
+    name: "mobile_observe",
+    arguments: { targetToken: wdaToken, includeScreenshot: false },
+  });
+  assert.equal(brokenObserve.isError, true);
+  const brokenObservePayload = payload(brokenObserve);
+  assert.match(JSON.stringify(brokenObservePayload.setup), /MOBILE_USE_WDA_URL/);
+  assert.doesNotMatch(JSON.stringify(brokenObservePayload.setup), /MOBILE_USE_IOS_RUNNER_BUNDLE_ID/);
+
+  const unreachableList = await client.callTool({
+    name: "mobile_list_devices",
+    arguments: { platform: "ios" },
+  });
+  assert.equal(unreachableList.isError, true);
+  const unreachableListPayload = payload(unreachableList);
+  assert.equal((unreachableListPayload.error as { code?: string })?.code, "WDA_UNAVAILABLE");
+  assert.match(JSON.stringify(unreachableListPayload.setup), /MOBILE_USE_WDA_URL/);
+  assert.doesNotMatch(JSON.stringify(unreachableListPayload.setup), /MOBILE_USE_IOS_RUNNER_BUNDLE_ID/);
+
+  const unreachableCombined = await client.callTool({
+    name: "mobile_list_devices",
+    arguments: {},
+  });
+  assert.equal(unreachableCombined.isError, true);
+  const unreachableCombinedPayload = payload(unreachableCombined);
+  assert.match(JSON.stringify(unreachableCombinedPayload.setup), /MOBILE_USE_WDA_URL/);
+  assert.doesNotMatch(JSON.stringify(unreachableCombinedPayload.setup), /MOBILE_USE_IOS_RUNNER_BUNDLE_ID/);
 });
 
 test("MultiPlatformMobileService simultaneous doctor and listDevices handle partial availability and platform filters", async (t) => {
@@ -469,6 +547,64 @@ test("concurrent Android and iOS targetToken routing, retirement, bounded FIFO, 
     arguments: { targetToken: latestAndroidToken, includeScreenshot: false },
   }));
   assert.ok(isRecord(androidAfterIosStop.observation) && androidAfterIosStop.observation.targetToken === latestAndroidToken);
+});
+
+test("backend disconnects on changing endpoints with null hardwareSerial retire unused router tokens into bounded FIFO", async (t) => {
+  const adb = new FakeAdb();
+  adb.properties["ro.serialno"] = "";
+  const monitors = new FakeMonitors(adb);
+  const iosManagedFixture = await runtimeFixture(t);
+  const androidService = new MobileUseService(adb, monitors.factory);
+  const multi = new MultiPlatformMobileService(androidService, iosManagedFixture.service);
+  t.after(async () => {
+    await multi.stop();
+  });
+
+  // Bring managed USB iOS runtime to ready, select it, then disconnect USB without ever calling a tool on that token
+  const started = await multi.iosRuntime({ kind: "start", endpointId: IOS_ENDPOINT, installRunner: false });
+  assert.ok(started.runtimeToken);
+  await waitRuntimeState(iosManagedFixture.runtime, "awaiting-developer-trust");
+  await multi.iosRuntime({ kind: "confirm_trust", runtimeToken: started.runtimeToken });
+  await waitRuntimeState(iosManagedFixture.runtime, "ready");
+  const iosSelected = await multi.selectDevice(IOS_ENDPOINT);
+  const unusedDisconnectedIosToken = iosSelected.targetToken;
+  iosManagedFixture.runtime.handleUsbDisconnected();
+
+  // Simulate > 256 wireless reconnects on distinct host:port endpoints with hardwareSerial === null
+  const reconnectTokens: string[] = [];
+  for (let i = 0; i < 260; i++) {
+    const port = 40000 + i;
+    const endpoint = `192.0.2.10:${port}`;
+    adb.properties["service.adb.tls.port"] = String(port);
+    adb.procNetTcp = procNetTcpFixture([port], [{ localHex: "0000000000000000FFFF00000A0200C0", localPort: port }]);
+    adb.inventory =
+      `List of devices attached\n` +
+      `${endpoint} device product:poc model:POC_Phone device:poc transport_id:${100 + i}\n`;
+    await monitors.emit(adb.inventory);
+    const selected = await multi.selectDevice(endpoint);
+    assert.equal("hardwareSerial" in selected.identity ? selected.identity.hardwareSerial : "unexpected", null);
+    reconnectTokens.push(selected.targetToken);
+  }
+
+  // Both the unused disconnected iOS token and the earliest unused Android reconnect tokens were moved out of activeTokens and evicted past 256
+  await assert.rejects(
+    () => multi.observe(unusedDisconnectedIosToken),
+    hasCode("TARGET_NOT_SELECTED"),
+  );
+  await assert.rejects(
+    () => multi.observe(reconnectTokens[0]!),
+    hasCode("TARGET_NOT_SELECTED"),
+  );
+
+  // Recent disconnected token within the 256-entry FIFO still preserves TRANSPORT_LOST
+  await assert.rejects(
+    () => multi.observe(reconnectTokens[reconnectTokens.length - 2]!),
+    hasCode("TRANSPORT_LOST"),
+  );
+
+  // Current active token remains usable
+  const activeObs = await multi.observe(reconnectTokens[reconnectTokens.length - 1]!);
+  assert.equal("targetToken" in activeObs.observation && activeObs.observation.targetToken, reconnectTokens[reconnectTokens.length - 1]);
 });
 
 test("stop() stops both Android and iOS services cleanly even if one rejects", async () => {

@@ -32,13 +32,18 @@ export const iosRuntimeSetup: IosSetupGuidance = {
   ],
 };
 
-export function buildIosSelectDeviceSetup(managed: boolean): IosSetupGuidance {
+export type IosSelectDeviceMode = boolean | "managed" | "external" | "mixed";
+
+export function buildIosSelectDeviceSetup(mode: IosSelectDeviceMode): IosSetupGuidance {
+  const firstStep = mode === "mixed"
+    ? "Show the available iOS endpoints—ready USB UDIDs and the configured external WDA endpoint (user-managed forwarding, not independently verified USB discovery)—and select only the user's explicitly chosen endpoint."
+    : mode === true || mode === "managed"
+      ? "Show the USB UDIDs and select only the user's explicitly chosen, ready managed endpoint."
+      : "Show the configured WDA endpoint and ask which endpoint to use unless the user's choice is already explicit. This is user-managed forwarding, not independently verified USB discovery.";
   return {
     stage: "select-device",
     steps: [
-      managed
-        ? "Show the USB UDIDs and select only the user's explicitly chosen, ready managed endpoint."
-        : "Show the configured WDA endpoint and ask which endpoint to use unless the user's choice is already explicit. This is user-managed forwarding, not independently verified USB discovery.",
+      firstStep,
       "Call mobile_select_device to create an exclusive WDA session. Selection is not permission to capture or control content; obtain a safe task scope and observe approved non-sensitive content before input.",
     ],
   };

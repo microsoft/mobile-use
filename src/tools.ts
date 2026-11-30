@@ -3,10 +3,10 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { publicError } from "./errors.js";
 import { iosRuntimeActionSchema } from "./ios/runtime.js";
-import { setupForIosError } from "./ios/setup.js";
+import { getIosErrorBinding, setupForIosError } from "./ios/setup.js";
 import { iosBundleIdSchema } from "./ios/wda.js";
 import type { MobilePlatform, MultiPlatformService } from "./mobile-service.js";
-import { getRoutedErrorPlatform, MultiPlatformFailureError } from "./multi-platform-service.js";
+import { getRoutedErrorContext, MultiPlatformFailureError } from "./multi-platform-service.js";
 import { multiPlatformPromptPack } from "./prompts/multi-platform/tools.js";
 import { setupForDevices, setupForError } from "./setup.js";
 import {
@@ -39,7 +39,7 @@ const multiPlatformAppIdSchema = z.union([packageNameSchema, iosBundleIdSchema])
 
 async function safelyMultiPlatform(
   operation: () => Promise<CallToolResult>,
-  iosManaged: boolean,
+  defaultIosManaged: () => boolean,
   platformHint?: MobilePlatform,
 ): Promise<CallToolResult> {
   try {
@@ -54,7 +54,9 @@ async function safelyMultiPlatform(
       );
     }
     const failure = publicError(error);
-    const platform = getRoutedErrorPlatform(error) ?? platformHint;
+    const routed = getRoutedErrorContext(error) ?? getRoutedErrorContext(failure);
+    const platform = routed?.platform ?? platformHint;
+    const iosManaged = routed?.iosManaged ?? getIosErrorBinding(error) ?? getIosErrorBinding(failure) ?? defaultIosManaged();
     const setup = platform === "ios"
       ? setupForIosError(failure.code, iosManaged)
       : platform === "android"
@@ -72,7 +74,7 @@ export function createMobileUseServer(service: MultiPlatformService): McpServer 
     { instructions: prompts.instructions },
   );
   const execute = (operation: () => Promise<CallToolResult>, platformHint?: MobilePlatform) =>
-    safelyMultiPlatform(operation, service.iosManaged, platformHint);
+    safelyMultiPlatform(operation, () => service.defaultIosManaged ?? service.iosManaged, platformHint);
 
   server.registerTool("mobile_ios_runtime", {
     ...prompts.tools.mobile_ios_runtime,

@@ -52471,6 +52471,7 @@ var MobileUseService = class {
   monitorFactory;
   now;
   platform = "android";
+  onTargetDisposed;
   targets = /* @__PURE__ */ new Map();
   retiredTokens = /* @__PURE__ */ new Map();
   hostQueue = Promise.resolve();
@@ -52533,6 +52534,7 @@ var MobileUseService = class {
     session.snapshot = void 0;
     if (reason === "lost") session.lost = true;
     recordRetiredToken(this.retiredTokens, token, reason);
+    this.onTargetDisposed?.(token, "retired");
     session.monitor.close();
     session.controller.abort();
   }
@@ -52544,6 +52546,7 @@ var MobileUseService = class {
         const session = this.targets.get(token);
         if (!session) continue;
         this.targets.delete(token);
+        this.onTargetDisposed?.(token, "cleared");
         session.snapshot = void 0;
         session.monitor.close();
         session.controller.abort();
@@ -52655,7 +52658,7 @@ var MobileUseService = class {
       checkCancelled(signal);
       if (this.stopped) throw new MobileUseError("SERVER_STOPPED", "The server is stopped.", "Start a new plugin session.");
       for (const existing of [...this.targets.values()]) {
-        if (existing.endpoint.endpointId === endpointId && !sameEndpoint(inventory, existing.endpoint)) {
+        if (!sameEndpoint(inventory, existing.endpoint)) {
           this.retire(existing.token, "lost");
         }
       }
@@ -53236,6 +53239,124 @@ var MobileUseService = class {
 
 // src/ios/device-session.ts
 import { randomUUID as randomUUID5 } from "node:crypto";
+
+// src/prompts/multi-platform/ios-setup.ts
+var iosSetup = {
+  stage: "connection",
+  steps: [
+    "Use a real, manually unlocked iOS 17+ iPhone/iPad and a dedicated, user-built and signed Appium WebDriverAgent Runner. Complete Apple device trust and Developer Mode yourself; no signing materials or credentials belong in chat.",
+    "Start the Runner and its forwarding in your own terminal. Set MOBILE_USE_WDA_URL to its exact http://127.0.0.1:<port> endpoint (and optionally MOBILE_USE_IOS_RUNTIME=external if not using USB discovery), then fully restart Copilot. There is no default port or implicit device selection.",
+    "Do not share this Runner with Appium or another controller. An existing foreign WDA session is rejected, never replaced. The plugin does not deploy, sign, pair, start, stop, or uninstall the Runner or forwarding.",
+    "Rerun mobile_doctor and mobile_list_devices, then explicitly select the returned endpoint. Doctor reads status/device metadata only; selection creates an owned WDA session without launching an App or capturing a screen."
+  ]
+};
+var managedIosSetup = {
+  stage: "connection",
+  steps: [
+    "Use Windows with Apple USB services or macOS, go-ios v1.3.2, and a physical iOS 17.4.1+ device for userspace tunnels. The user supplies an already signed/validated Runner and completes pairing, Developer Mode and developer trust manually.",
+    "Configure MOBILE_USE_IOS_RUNNER_BUNDLE_ID with the full .xctrunner ID (managed USB discovery is enabled by default unless MOBILE_USE_IOS_RUNTIME=external is set). Optional MOBILE_USE_WDA_URL may also be set when combining an external WDA endpoint with USB devices. See docs/ios-mvp.md for optional go-ios, signed IPA and state-directory configuration.",
+    "Run mobile_doctor and mobile_list_devices. After explicit approval for the exact USB endpoint, call mobile_ios_runtime with action.kind=start. installRunner defaults to false; true explicitly installs/replaces the configured signed IPA.",
+    "start returns preparing with a runtimeToken; include that runtimeToken (or the chosen endpointId) in every action.kind=status poll so another ready device is not mistaken for this startup. When awaiting-developer-trust, ask the user to verify Developer App trust on that device. Only after confirmation call confirm_trust with this token, then poll status with runtimeToken (or endpointId) until ready. Never confirm for the user or silently install during discovery.",
+    "Once ready, select the USB endpoint and follow the normal mobile_* observation/input flow. Stop with this runtimeToken; invalidate old selections. Runner installation and local pairing/log/image caches are retained."
+  ]
+};
+var iosRuntimeSetup = {
+  stage: "ios-runtime",
+  steps: [
+    "Managed USB iOS requires Apple USB services on Windows or macOS, go-ios v1.3.2 on PATH (or MOBILE_USE_GO_IOS_PATH), and a physical iOS 17.4.1+ device with Developer Mode enabled.",
+    "Set MOBILE_USE_IOS_RUNNER_BUNDLE_ID to the full user-signed WebDriverAgent .xctrunner bundle ID (and optional absolute .ipa path in MOBILE_USE_IOS_RUNNER_IPA, plus ephemeral MOBILE_USE_IOS_TUNNEL_PORT=0 when running multiple USB devices), then reopen Copilot.",
+    "Run mobile_list_devices to inspect attached ios:usb:<UDID> endpoints. After explicit user approval for a chosen USB endpoint, start its managed runtime with mobile_ios_runtime (action.kind=start), poll status with the returned runtimeToken (or the chosen endpointId), confirm Developer App trust on the device when awaiting-developer-trust, then call confirm_trust and poll status with that runtimeToken (or endpointId) until ready."
+  ]
+};
+function buildIosSelectDeviceSetup(mode) {
+  const firstStep = mode === "mixed" ? "Show the available iOS endpoints\u2014ready USB UDIDs and the configured external WDA endpoint (user-managed forwarding, not independently verified USB discovery)\u2014and select only the user's explicitly chosen endpoint." : mode === true || mode === "managed" ? "Show the USB UDIDs and select only the user's explicitly chosen, ready managed endpoint." : "Show the configured WDA endpoint and ask which endpoint to use unless the user's choice is already explicit. This is user-managed forwarding, not independently verified USB discovery.";
+  return {
+    stage: "select-device",
+    steps: [
+      firstStep,
+      "Call mobile_select_device to create an exclusive WDA session. Selection is not permission to capture or control content; obtain a safe task scope and observe approved non-sensitive content before input."
+    ]
+  };
+}
+
+// src/ios/setup.ts
+var iosErrorBindings = /* @__PURE__ */ new WeakMap();
+function isManagedIosEndpointId(endpointId) {
+  return endpointId.startsWith("ios:usb:");
+}
+function tagIosErrorBinding(error62, managed) {
+  if (typeof error62 === "object" && error62 !== null && !iosErrorBindings.has(error62)) {
+    iosErrorBindings.set(error62, managed);
+  }
+  return error62;
+}
+function getIosErrorBinding(error62) {
+  return typeof error62 === "object" && error62 !== null ? iosErrorBindings.get(error62) : void 0;
+}
+var iosErrorCodes = /* @__PURE__ */ new Set([
+  "WDA_CONFIG_INVALID",
+  "WDA_UNAVAILABLE",
+  "WDA_RESPONSE_INVALID",
+  "WDA_SESSION_CONFLICT",
+  "TRANSPORT_LOST",
+  "DEVICE_NOT_FOUND",
+  "DEVICE_UNSUPPORTED",
+  "UNSUPPORTED_HOST",
+  "IOS_RUNTIME_CONFIG_INVALID",
+  "IOS_RUNTIME_NOT_READY",
+  "IOS_RUNTIME_CONFLICT",
+  "IOS_RUNTIME_FAILED",
+  "IOS_RUNTIME_CLEANUP_FAILED",
+  "IOS_USB_UNAVAILABLE"
+]);
+var iosRuntimeErrorCodes = /* @__PURE__ */ new Set([
+  "IOS_RUNTIME_CONFIG_INVALID",
+  "IOS_RUNTIME_NOT_READY",
+  "IOS_RUNTIME_CONFLICT",
+  "IOS_RUNTIME_FAILED",
+  "IOS_RUNTIME_CLEANUP_FAILED"
+]);
+function setupForIosDoctor(doc) {
+  if (doc.status === "runtime-not-ready") {
+    return managedIosSetup;
+  }
+  const isManagedBinding = Boolean(
+    doc.runtime && (doc.runtime.wdaUrl === doc.wdaUrl || doc.runtime.runtimes?.some((entry) => entry.wdaUrl === doc.wdaUrl))
+  );
+  return isManagedBinding ? managedIosSetup : iosSetup;
+}
+function setupForIosError(code, managed = false) {
+  if (!iosErrorCodes.has(code)) return void 0;
+  if (iosRuntimeErrorCodes.has(code)) {
+    return iosRuntimeSetup;
+  }
+  if (code === "IOS_USB_UNAVAILABLE") {
+    return managedIosSetup;
+  }
+  if (code === "WDA_CONFIG_INVALID") {
+    return iosSetup;
+  }
+  return managed ? managedIosSetup : iosSetup;
+}
+function setupForIosDevices(devices, defaultManaged = false) {
+  const selectable = devices.filter((device) => device.selectable);
+  if (selectable.length > 0) {
+    const hasManaged = selectable.some((device) => isManagedIosEndpointId(device.endpointId));
+    const hasExternal = selectable.some((device) => !isManagedIosEndpointId(device.endpointId));
+    if (hasManaged && hasExternal) {
+      return buildIosSelectDeviceSetup("mixed");
+    }
+    return buildIosSelectDeviceSetup(hasManaged);
+  }
+  if (devices.some((device) => isManagedIosEndpointId(device.endpointId) && device.reason?.includes("MOBILE_USE_IOS_RUNNER_BUNDLE_ID"))) {
+    return iosRuntimeSetup;
+  }
+  if (devices.length > 0) {
+    const hasManaged = devices.some((device) => isManagedIosEndpointId(device.endpointId));
+    return hasManaged ? managedIosSetup : iosSetup;
+  }
+  return defaultManaged ? managedIosSetup : iosSetup;
+}
 
 // src/ios/hierarchy.ts
 var pointerTypes = /* @__PURE__ */ new Set([
@@ -55663,6 +55784,7 @@ var IosMobileUseService = class {
   runtime;
   optionalRuntime;
   platform = "ios";
+  onTargetDisposed;
   clients = /* @__PURE__ */ new Map();
   targets = /* @__PURE__ */ new Map();
   ownedSessions = /* @__PURE__ */ new Map();
@@ -55673,6 +55795,9 @@ var IosMobileUseService = class {
   lifetime = new AbortController();
   closing;
   iosRuntime;
+  get prefersExternalSetup() {
+    return this.configuredUrl !== void 0 && (!this.runtime || this.optionalRuntime && this.readyRuntimeBindings().length === 0);
+  }
   clientForUrl(url2) {
     let client = this.clients.get(url2);
     if (!client) {
@@ -55693,23 +55818,27 @@ var IosMobileUseService = class {
       return [];
     }
   }
-  recordRetiredToken(token, reason) {
+  recordRetiredToken(token, reason, managed) {
+    const previousManaged = this.retiredTokens.get(token)?.managed;
+    const resolvedManaged = managed ?? previousManaged ?? Boolean(this.runtime && !this.prefersExternalSetup);
     if (this.retiredTokens.has(token)) this.retiredTokens.delete(token);
-    this.retiredTokens.set(token, reason);
+    this.retiredTokens.set(token, { reason, managed: resolvedManaged });
     while (this.retiredTokens.size > MAX_RETIRED_TOKENS2) {
       const oldest = this.retiredTokens.keys().next().value;
       if (oldest === void 0) break;
       this.retiredTokens.delete(oldest);
     }
+    this.onTargetDisposed?.(token, "retired", { iosManaged: resolvedManaged });
   }
   retireTarget(token, reason, dropOwned) {
     const session = this.targets.get(token);
     if (!session) return;
+    const isManaged = Boolean(session.runtimeToken || session.udid);
     this.targets.delete(token);
     session.lost = reason === "lost";
     session.snapshot = void 0;
     session.controller.abort();
-    this.recordRetiredToken(token, reason);
+    this.recordRetiredToken(token, reason, isManaged);
     if (dropOwned) {
       const owned = this.ownedSessions.get(session.endpointId);
       if (owned?.sessionId === session.sessionId) this.ownedSessions.delete(session.endpointId);
@@ -55721,7 +55850,10 @@ var IosMobileUseService = class {
       this.targets.delete(token);
       session.snapshot = void 0;
       session.controller.abort();
-      if (clearRetired) this.retiredTokens.delete(token);
+      if (clearRetired) {
+        this.retiredTokens.delete(token);
+        this.onTargetDisposed?.(token, "cleared");
+      }
     }
   }
   handleRuntimeLost(event) {
@@ -55755,15 +55887,19 @@ var IosMobileUseService = class {
     const active = this.targets.get(token);
     if (active) {
       if (active.lost) {
+        const isManaged = Boolean(active.runtimeToken || active.udid);
         this.retireTarget(token, "lost", true);
-        throw wdaFailure("TRANSPORT_LOST");
+        throw tagIosErrorBinding(wdaFailure("TRANSPORT_LOST"), isManaged);
       }
       return active;
     }
     const retired = this.retiredTokens.get(token);
-    if (retired === "lost") throw wdaFailure("TRANSPORT_LOST");
-    if (retired === "stale") throw wdaFailure("STALE_TARGET");
-    throw wdaFailure(this.hostLost ? "TRANSPORT_LOST" : "TARGET_NOT_SELECTED");
+    if (retired?.reason === "lost") throw tagIosErrorBinding(wdaFailure("TRANSPORT_LOST"), retired.managed);
+    if (retired?.reason === "stale") throw tagIosErrorBinding(wdaFailure("STALE_TARGET"), retired.managed);
+    throw tagIosErrorBinding(
+      wdaFailure(this.hostLost ? "TRANSPORT_LOST" : "TARGET_NOT_SELECTED"),
+      !this.prefersExternalSetup && Boolean(this.runtime)
+    );
   }
   serializeTarget(token, operation, signal) {
     if (this.stopped) return Promise.reject(wdaFailure("SERVER_STOPPED"));
@@ -55776,21 +55912,30 @@ var IosMobileUseService = class {
     if (!existing) {
       return this.serializeHost(async () => {
         const resolved = this.requireTarget(token);
-        return operation(resolved);
+        const isManaged = Boolean(resolved.runtimeToken || resolved.udid);
+        try {
+          return await operation(resolved);
+        } catch (error62) {
+          throw tagIosErrorBinding(error62, isManaged);
+        }
       }, signal);
     }
+    const existingManaged = Boolean(existing.runtimeToken || existing.udid);
     const result2 = existing.queue.then(async () => {
       if (this.stopped) throw wdaFailure("SERVER_STOPPED");
       checkCancelled(signal);
       const current = this.requireTarget(token);
+      const isManaged = Boolean(current.runtimeToken || current.udid);
       try {
         return await operation(current);
       } catch (error62) {
         if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
           this.retireTarget(current.token, "lost", true);
         }
-        throw error62;
+        throw tagIosErrorBinding(error62, isManaged);
       }
+    }, (error62) => {
+      throw tagIosErrorBinding(error62, existingManaged);
     });
     existing.queue = result2.then(() => void 0, () => void 0);
     return result2;
@@ -55857,7 +56002,7 @@ var IosMobileUseService = class {
             }
           }
           const canFallbackToExternal = this.optionalRuntime && this.configuredUrl !== void 0 && !this.isCancellationOrShutdown(error62, signal) && this.readyRuntimeBindings().length === 0 && error62 instanceof MobileUseError && (error62.code === "IOS_RUNTIME_CONFIG_INVALID" || error62.code === "UNSUPPORTED_HOST");
-          if (!canFallbackToExternal) throw error62;
+          if (!canFallbackToExternal) throw tagIosErrorBinding(error62, true);
         }
       }
       if (this.runtime && this.configuredUrl === void 0) {
@@ -55888,10 +56033,15 @@ var IosMobileUseService = class {
           if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
             this.retireEndpointSessions(endpointId);
           }
-          throw error62;
+          throw tagIosErrorBinding(error62, true);
         }
       }
-      const client = this.externalClient();
+      let client;
+      try {
+        client = this.externalClient();
+      } catch (error62) {
+        throw tagIosErrorBinding(error62, false);
+      }
       const ready = this.readyRuntimeBindings();
       if (this.runtime && ready[0]) {
         const primary = ready[0];
@@ -55902,7 +56052,7 @@ var IosMobileUseService = class {
           if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
             this.retireEndpointSessions(managedEndpointId);
           }
-          throw error62;
+          throw tagIosErrorBinding(error62, true);
         }
       }
       const externalEndpointId = `ios:${new URL(client.url).host}`;
@@ -55920,7 +56070,7 @@ var IosMobileUseService = class {
         if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
           this.retireEndpointSessions(externalEndpointId);
         }
-        throw error62;
+        throw tagIosErrorBinding(error62, false);
       }
     }, signal);
   }
@@ -55941,7 +56091,7 @@ var IosMobileUseService = class {
           for (const session of [...this.targets.values()]) {
             if (session.udid) this.retireTarget(session.token, "lost", true);
           }
-          if (this.configuredUrl === void 0) throw error62;
+          if (this.configuredUrl === void 0) throw tagIosErrorBinding(error62, true);
           usbDiscoveryError = error62;
         }
         if (usbDevices) {
@@ -55985,7 +56135,12 @@ var IosMobileUseService = class {
         }
       }
       if (!this.runtime) {
-        const client = this.externalClient();
+        let client;
+        try {
+          client = this.externalClient();
+        } catch (error62) {
+          throw tagIosErrorBinding(error62, false);
+        }
         const endpointId = `ios:${new URL(client.url).host}`;
         try {
           const probe = await client.probe(signal);
@@ -55999,7 +56154,7 @@ var IosMobileUseService = class {
               }
             }
           }
-          throw error62;
+          throw tagIosErrorBinding(error62, false);
         }
       } else if (this.configuredUrl !== void 0) {
         let client;
@@ -56007,7 +56162,7 @@ var IosMobileUseService = class {
           client = this.externalClient();
         } catch (error62) {
           if (this.isCancellationOrShutdown(error62, signal) || usbDiscoveryError !== void 0 || results.length === 0) {
-            throw error62;
+            throw tagIosErrorBinding(error62, false);
           }
           results.push({
             platform: "ios",
@@ -56033,7 +56188,7 @@ var IosMobileUseService = class {
                 this.retireTarget(session.token, "lost", true);
               }
             }
-            if (usbDiscoveryError !== void 0) throw error62;
+            if (usbDiscoveryError !== void 0) throw tagIosErrorBinding(error62, false);
             results.push({
               platform: "ios",
               endpointId,
@@ -56055,7 +56210,9 @@ var IosMobileUseService = class {
       const signal = AbortSignal.any([this.lifetime.signal, ...request ? [request] : []]);
       let binding;
       let client;
+      let selectionManaged = false;
       if (this.runtime && endpointId.startsWith("ios:usb:")) {
+        selectionManaged = true;
         try {
           try {
             binding = this.runtime.binding(endpointId);
@@ -56072,13 +56229,18 @@ var IosMobileUseService = class {
           if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
             this.retireEndpointSessions(endpointId);
           }
-          throw error62;
+          throw tagIosErrorBinding(error62, true);
         }
       } else if (!this.runtime || this.configuredUrl !== void 0) {
-        client = this.externalClient();
+        selectionManaged = false;
+        try {
+          client = this.externalClient();
+        } catch (error62) {
+          throw tagIosErrorBinding(error62, false);
+        }
       } else {
-        if (this.readyRuntimeBindings().length === 0) throw runtimeFailure("IOS_RUNTIME_NOT_READY");
-        throw wdaFailure("DEVICE_NOT_FOUND");
+        if (this.readyRuntimeBindings().length === 0) throw tagIosErrorBinding(runtimeFailure("IOS_RUNTIME_NOT_READY"), true);
+        throw tagIosErrorBinding(wdaFailure("DEVICE_NOT_FOUND"), true);
       }
       const matchingActive = [...this.targets.values()].filter((session) => session.endpointId === endpointId || binding !== void 0 && session.udid === binding.udid);
       for (const existing of matchingActive) {
@@ -56154,13 +56316,16 @@ var IosMobileUseService = class {
             this.retireTarget(createdTarget.token, "lost", true);
           }
           this.retireEndpointSessions(probedEndpointId);
-          for (const existing of matchingActive) this.recordRetiredToken(existing.token, "lost");
+          for (const existing of matchingActive) {
+            this.recordRetiredToken(existing.token, "lost", Boolean(existing.runtimeToken || existing.udid));
+          }
         } else if (createdTarget) {
           this.targets.delete(createdTarget.token);
+          this.onTargetDisposed?.(createdTarget.token, "cleared");
           createdTarget.snapshot = void 0;
           createdTarget.controller.abort();
         }
-        throw error62;
+        throw tagIosErrorBinding(error62, selectionManaged);
       }
     }, request);
   }
@@ -56528,6 +56693,7 @@ var IosMobileUseService = class {
         for (const session of stopTargets.values()) {
           this.targets.delete(session.token);
           this.retiredTokens.delete(session.token);
+          this.onTargetDisposed?.(session.token, "cleared");
           session.snapshot = void 0;
           session.controller.abort();
         }
@@ -56538,6 +56704,7 @@ var IosMobileUseService = class {
             await settled;
           } while (session.queue !== settled);
           this.retiredTokens.delete(session.token);
+          this.onTargetDisposed?.(session.token, "cleared");
         }
         const errors = [];
         for (const owned of [...this.ownedSessions.values()]) {
@@ -56562,6 +56729,7 @@ var IosMobileUseService = class {
             session.controller.abort();
           }
           this.retiredTokens.delete(token);
+          this.onTargetDisposed?.(token, "cleared");
         }
         if (errors.length) throw publicError(errors[errors.length - 1]);
         if (!status2) throw wdaFailure("INTERNAL_ERROR");
@@ -56612,85 +56780,6 @@ var IosMobileUseService = class {
     return this.closing;
   }
 };
-
-// src/prompts/multi-platform/ios-setup.ts
-var iosSetup = {
-  stage: "connection",
-  steps: [
-    "Use a real, manually unlocked iOS 17+ iPhone/iPad and a dedicated, user-built and signed Appium WebDriverAgent Runner. Complete Apple device trust and Developer Mode yourself; no signing materials or credentials belong in chat.",
-    "Start the Runner and its forwarding in your own terminal. Set MOBILE_USE_WDA_URL to its exact http://127.0.0.1:<port> endpoint (and optionally MOBILE_USE_IOS_RUNTIME=external if not using USB discovery), then fully restart Copilot. There is no default port or implicit device selection.",
-    "Do not share this Runner with Appium or another controller. An existing foreign WDA session is rejected, never replaced. The plugin does not deploy, sign, pair, start, stop, or uninstall the Runner or forwarding.",
-    "Rerun mobile_doctor and mobile_list_devices, then explicitly select the returned endpoint. Doctor reads status/device metadata only; selection creates an owned WDA session without launching an App or capturing a screen."
-  ]
-};
-var managedIosSetup = {
-  stage: "connection",
-  steps: [
-    "Use Windows with Apple USB services or macOS, go-ios v1.3.2, and a physical iOS 17.4.1+ device for userspace tunnels. The user supplies an already signed/validated Runner and completes pairing, Developer Mode and developer trust manually.",
-    "Configure MOBILE_USE_IOS_RUNNER_BUNDLE_ID with the full .xctrunner ID (managed USB discovery is enabled by default unless MOBILE_USE_IOS_RUNTIME=external is set). Optional MOBILE_USE_WDA_URL may also be set when combining an external WDA endpoint with USB devices. See docs/ios-mvp.md for optional go-ios, signed IPA and state-directory configuration.",
-    "Run mobile_doctor and mobile_list_devices. After explicit approval for the exact USB endpoint, call mobile_ios_runtime with action.kind=start. installRunner defaults to false; true explicitly installs/replaces the configured signed IPA.",
-    "start returns preparing with a runtimeToken; include that runtimeToken (or the chosen endpointId) in every action.kind=status poll so another ready device is not mistaken for this startup. When awaiting-developer-trust, ask the user to verify Developer App trust on that device. Only after confirmation call confirm_trust with this token, then poll status with runtimeToken (or endpointId) until ready. Never confirm for the user or silently install during discovery.",
-    "Once ready, select the USB endpoint and follow the normal mobile_* observation/input flow. Stop with this runtimeToken; invalidate old selections. Runner installation and local pairing/log/image caches are retained."
-  ]
-};
-var iosRuntimeSetup = {
-  stage: "ios-runtime",
-  steps: [
-    "Managed USB iOS requires Apple USB services on Windows or macOS, go-ios v1.3.2 on PATH (or MOBILE_USE_GO_IOS_PATH), and a physical iOS 17.4.1+ device with Developer Mode enabled.",
-    "Set MOBILE_USE_IOS_RUNNER_BUNDLE_ID to the full user-signed WebDriverAgent .xctrunner bundle ID (and optional absolute .ipa path in MOBILE_USE_IOS_RUNNER_IPA, plus ephemeral MOBILE_USE_IOS_TUNNEL_PORT=0 when running multiple USB devices), then reopen Copilot.",
-    "Run mobile_list_devices to inspect attached ios:usb:<UDID> endpoints. After explicit user approval for a chosen USB endpoint, start its managed runtime with mobile_ios_runtime (action.kind=start), poll status with the returned runtimeToken (or the chosen endpointId), confirm Developer App trust on the device when awaiting-developer-trust, then call confirm_trust and poll status with that runtimeToken (or endpointId) until ready."
-  ]
-};
-function buildIosSelectDeviceSetup(managed) {
-  return {
-    stage: "select-device",
-    steps: [
-      managed ? "Show the USB UDIDs and select only the user's explicitly chosen, ready managed endpoint." : "Show the configured WDA endpoint and ask which endpoint to use unless the user's choice is already explicit. This is user-managed forwarding, not independently verified USB discovery.",
-      "Call mobile_select_device to create an exclusive WDA session. Selection is not permission to capture or control content; obtain a safe task scope and observe approved non-sensitive content before input."
-    ]
-  };
-}
-
-// src/ios/setup.ts
-var iosErrorCodes = /* @__PURE__ */ new Set([
-  "WDA_CONFIG_INVALID",
-  "WDA_UNAVAILABLE",
-  "WDA_RESPONSE_INVALID",
-  "WDA_SESSION_CONFLICT",
-  "TRANSPORT_LOST",
-  "DEVICE_NOT_FOUND",
-  "DEVICE_UNSUPPORTED",
-  "UNSUPPORTED_HOST",
-  "IOS_RUNTIME_CONFIG_INVALID",
-  "IOS_RUNTIME_NOT_READY",
-  "IOS_RUNTIME_CONFLICT",
-  "IOS_RUNTIME_FAILED",
-  "IOS_RUNTIME_CLEANUP_FAILED",
-  "IOS_USB_UNAVAILABLE"
-]);
-var iosRuntimeErrorCodes = /* @__PURE__ */ new Set([
-  "IOS_RUNTIME_CONFIG_INVALID",
-  "IOS_RUNTIME_NOT_READY",
-  "IOS_RUNTIME_CONFLICT",
-  "IOS_RUNTIME_FAILED",
-  "IOS_RUNTIME_CLEANUP_FAILED"
-]);
-function setupForIosError(code, managed = false) {
-  if (!iosErrorCodes.has(code)) return void 0;
-  if (code === "IOS_RUNTIME_CONFIG_INVALID" || managed && iosRuntimeErrorCodes.has(code)) {
-    return iosRuntimeSetup;
-  }
-  return managed ? managedIosSetup : iosSetup;
-}
-function setupForIosDevices(devices, managed = false) {
-  if (devices.some((device) => device.selectable)) {
-    return buildIosSelectDeviceSetup(managed);
-  }
-  if (managed && devices.some((device) => device.reason?.includes("MOBILE_USE_IOS_RUNNER_BUNDLE_ID"))) {
-    return iosRuntimeSetup;
-  }
-  return managed ? managedIosSetup : iosSetup;
-}
 
 // src/prompts/contracts.ts
 // @__NO_SIDE_EFFECTS__
@@ -56947,14 +57036,19 @@ var unconfiguredIosCodes = /* @__PURE__ */ new Set([
   "IOS_USB_UNAVAILABLE",
   "UNSUPPORTED_HOST"
 ]);
-var routedErrorPlatforms = /* @__PURE__ */ new WeakMap();
-function tagErrorPlatform(error62, platform) {
+var routedErrors = /* @__PURE__ */ new WeakMap();
+function tagErrorPlatform(error62, platform, iosManaged) {
   const failure2 = publicError(error62);
-  routedErrorPlatforms.set(failure2, platform);
+  const existing = routedErrors.get(failure2);
+  const resolvedIosManaged = iosManaged ?? existing?.iosManaged ?? (platform === "ios" ? getIosErrorBinding(error62) ?? getIosErrorBinding(failure2) : void 0);
+  routedErrors.set(failure2, {
+    platform,
+    ...resolvedIosManaged !== void 0 ? { iosManaged: resolvedIosManaged } : {}
+  });
   return failure2;
 }
-function getRoutedErrorPlatform(error62) {
-  return error62 instanceof MobileUseError ? routedErrorPlatforms.get(error62) : void 0;
+function getRoutedErrorContext(error62) {
+  return error62 instanceof MobileUseError ? routedErrors.get(error62) : void 0;
 }
 var MultiPlatformFailureError = class extends MobileUseError {
   constructor(base, platforms, setup) {
@@ -56991,16 +57085,31 @@ var MultiPlatformMobileService = class {
     this.androidService = androidService;
     this.iosService = iosService;
     this.hasExplicitIosConfig = options.hasExplicitIosConfig ?? false;
+    const previousAndroidDisposed = this.androidService.onTargetDisposed;
+    this.androidService.onTargetDisposed = (token, disposition, meta3) => {
+      previousAndroidDisposed?.(token, disposition, meta3);
+      this.handleBackendTargetDisposed(token, "android", disposition, meta3);
+    };
+    const previousIosDisposed = this.iosService.onTargetDisposed;
+    this.iosService.onTargetDisposed = (token, disposition, meta3) => {
+      previousIosDisposed?.(token, disposition, meta3);
+      this.handleBackendTargetDisposed(token, "ios", disposition, meta3);
+    };
   }
   androidService;
   iosService;
   platform = "multi-platform";
   activeTokens = /* @__PURE__ */ new Map();
   retiredTokens = /* @__PURE__ */ new Map();
+  pendingDisposed = /* @__PURE__ */ new Map();
+  inFlightSelections = 0;
   hasExplicitIosConfig;
   stopped = false;
   get iosManaged() {
     return this.iosService.iosRuntime !== void 0;
+  }
+  get defaultIosManaged() {
+    return this.iosManaged && !Boolean(this.iosService.prefersExternalSetup);
   }
   ensureRunning(signal) {
     if (this.stopped) {
@@ -57012,10 +57121,34 @@ var MultiPlatformMobileService = class {
     }
     checkCancelled(signal);
   }
-  recordRetired(token, platform) {
+  handleBackendTargetDisposed(token, platform, disposition, meta3) {
+    if (disposition === "cleared") {
+      this.activeTokens.delete(token);
+      this.retiredTokens.delete(token);
+      if (this.inFlightSelections > 0) {
+        this.pendingDisposed.set(token, { disposition });
+      }
+      return;
+    }
+    const active = this.activeTokens.get(token);
+    const retired = this.retiredTokens.get(token);
+    if (active || retired) {
+      this.recordRetired(
+        token,
+        platform,
+        meta3?.iosManaged ?? active?.iosManaged ?? retired?.iosManaged ?? false
+      );
+    } else if (this.inFlightSelections > 0) {
+      this.pendingDisposed.set(token, {
+        disposition,
+        ...meta3?.iosManaged !== void 0 ? { iosManaged: meta3.iosManaged } : {}
+      });
+    }
+  }
+  recordRetired(token, platform, iosManaged = false) {
     this.activeTokens.delete(token);
     this.retiredTokens.delete(token);
-    this.retiredTokens.set(token, platform);
+    this.retiredTokens.set(token, { platform, iosManaged });
     while (this.retiredTokens.size > MAX_RETIRED_TOKENS3) {
       const oldest = this.retiredTokens.keys().next().value;
       if (oldest === void 0) break;
@@ -57024,7 +57157,7 @@ var MultiPlatformMobileService = class {
   }
   resolveTokenOwner(targetToken) {
     const active = this.activeTokens.get(targetToken);
-    if (active) return active.platform;
+    if (active) return { platform: active.platform, iosManaged: active.iosManaged };
     const retired = this.retiredTokens.get(targetToken);
     if (retired) return retired;
     throw new MobileUseError(
@@ -57037,21 +57170,25 @@ var MultiPlatformMobileService = class {
     this.ensureRunning(signal);
     const owner = this.resolveTokenOwner(targetToken);
     try {
-      return owner === "ios" ? await handlers.ios() : await handlers.android();
+      return owner.platform === "ios" ? await handlers.ios() : await handlers.android();
     } catch (error62) {
-      const failure2 = tagErrorPlatform(error62, owner);
+      const failure2 = tagErrorPlatform(
+        error62,
+        owner.platform,
+        owner.platform === "ios" ? owner.iosManaged : void 0
+      );
       if (failure2.code === "TARGET_NOT_SELECTED") {
         this.activeTokens.delete(targetToken);
         this.retiredTokens.delete(targetToken);
       } else if (failure2.code === "STALE_TARGET" || failure2.code === "TRANSPORT_LOST") {
         if (this.activeTokens.has(targetToken)) {
-          this.recordRetired(targetToken, owner);
+          this.recordRetired(targetToken, owner.platform, owner.iosManaged);
         }
       }
       throw failure2;
     }
   }
-  chooseDualFailurePrimary(androidFailure, iosFailure) {
+  chooseDualFailurePrimary(androidFailure, iosFailure, iosFailureManaged) {
     const androidConfigured = androidFailure.code !== "ADB_NOT_FOUND";
     const iosConfigured = this.hasExplicitIosConfig || !unconfiguredIosCodes.has(iosFailure.code);
     if (androidConfigured && !iosConfigured) {
@@ -57063,7 +57200,7 @@ var MultiPlatformMobileService = class {
     if (iosConfigured && !androidConfigured) {
       return {
         primary: iosFailure,
-        setup: setupForIosError(iosFailure.code, this.iosManaged) ?? multiPlatformHostSetup
+        setup: setupForIosError(iosFailure.code, iosFailureManaged) ?? multiPlatformHostSetup
       };
     }
     return {
@@ -57087,16 +57224,16 @@ var MultiPlatformMobileService = class {
       }
     }
     if (platform === "ios") {
-      const defaultIosSetup2 = this.iosManaged ? managedIosSetup : iosSetup;
       try {
         const ios = await this.iosService.doctor(signal);
+        const setup2 = setupForIosDoctor(ios);
         return {
           ...ios,
-          platforms: { ios: { ...ios, setup: defaultIosSetup2 } },
-          setup: defaultIosSetup2
+          platforms: { ios: { ...ios, setup: setup2 } },
+          setup: setup2
         };
       } catch (error62) {
-        throw tagErrorPlatform(error62, "ios");
+        throw tagErrorPlatform(error62, "ios", getIosErrorBinding(error62) ?? this.defaultIosManaged);
       }
     }
     const [androidSettled, iosSettled] = await Promise.allSettled([
@@ -57109,7 +57246,6 @@ var MultiPlatformMobileService = class {
     if (iosSettled.status === "rejected" && isAbortOrStopError(iosSettled.reason, signal)) {
       throw publicError(iosSettled.reason);
     }
-    const defaultIosSetup = this.iosManaged ? managedIosSetup : iosSetup;
     const androidEntry = androidSettled.status === "fulfilled" ? { ...androidSettled.value, setup: phoneSetup } : (() => {
       const failure2 = publicError(androidSettled.reason);
       const setup2 = setupForError(failure2.code, failure2.actionMayHaveRun);
@@ -57120,9 +57256,10 @@ var MultiPlatformMobileService = class {
         ...setup2 ? { setup: setup2 } : {}
       };
     })();
-    const iosEntry = iosSettled.status === "fulfilled" ? { ...iosSettled.value, setup: defaultIosSetup } : (() => {
-      const failure2 = publicError(iosSettled.reason);
-      const setup2 = setupForIosError(failure2.code, this.iosManaged);
+    const iosFailureManaged = iosSettled.status === "rejected" ? getIosErrorBinding(iosSettled.reason) ?? this.defaultIosManaged : this.defaultIosManaged;
+    const iosEntry = iosSettled.status === "fulfilled" ? { ...iosSettled.value, setup: setupForIosDoctor(iosSettled.value) } : (() => {
+      const failure2 = tagErrorPlatform(iosSettled.reason, "ios", iosFailureManaged);
+      const setup2 = setupForIosError(failure2.code, iosFailureManaged);
       return {
         status: "unavailable",
         platform: "ios",
@@ -57132,12 +57269,12 @@ var MultiPlatformMobileService = class {
     })();
     if (androidSettled.status === "rejected" && iosSettled.status === "rejected") {
       const androidFailure = publicError(androidSettled.reason);
-      const iosFailure = publicError(iosSettled.reason);
-      const { primary, setup: setup2 } = this.chooseDualFailurePrimary(androidFailure, iosFailure);
+      const iosFailure = tagErrorPlatform(iosSettled.reason, "ios", iosFailureManaged);
+      const { primary, setup: setup2 } = this.chooseDualFailurePrimary(androidFailure, iosFailure, iosFailureManaged);
       throw new MultiPlatformFailureError(primary, { android: androidEntry, ios: iosEntry }, setup2);
     }
     const bothReady = androidSettled.status === "fulfilled" && iosSettled.status === "fulfilled";
-    const setup = bothReady ? multiPlatformHostSetup : androidSettled.status === "fulfilled" ? phoneSetup : defaultIosSetup;
+    const setup = bothReady ? multiPlatformHostSetup : androidSettled.status === "fulfilled" ? phoneSetup : setupForIosDoctor(iosSettled.status === "fulfilled" ? iosSettled.value : { status: "runtime-not-ready" });
     return {
       status: bothReady ? "ready" : "partial",
       platforms: { android: androidEntry, ios: iosEntry },
@@ -57180,13 +57317,14 @@ var MultiPlatformMobileService = class {
           "Managed USB iOS runtime is disabled because MOBILE_USE_IOS_RUNTIME is set to external.",
           "Remove MOBILE_USE_IOS_RUNTIME=external (or set MOBILE_USE_IOS_RUNTIME=managed) and configure MOBILE_USE_IOS_RUNNER_BUNDLE_ID before calling mobile_ios_runtime."
         ),
-        "ios"
+        "ios",
+        true
       );
     }
     try {
       return await this.iosService.iosRuntime(action, signal);
     } catch (error62) {
-      throw tagErrorPlatform(error62, "ios");
+      throw tagErrorPlatform(error62, "ios", true);
     }
   }
   async listDevices(options, maybeSignal) {
@@ -57208,14 +57346,14 @@ var MultiPlatformMobileService = class {
     if (platform === "ios") {
       try {
         const devices2 = (await this.iosService.listDevices(signal)).map((device) => normalizeEndpointPlatform(device, "ios"));
-        const setup2 = setupForIosDevices(devices2, this.iosManaged);
+        const setup2 = setupForIosDevices(devices2, this.defaultIosManaged);
         return {
           devices: devices2,
           platforms: { ios: { status: "ok", platform: "ios", deviceCount: devices2.length, setup: setup2 } },
           setup: setup2
         };
       } catch (error62) {
-        throw tagErrorPlatform(error62, "ios");
+        throw tagErrorPlatform(error62, "ios", getIosErrorBinding(error62) ?? this.defaultIosManaged);
       }
     }
     const [androidSettled, iosSettled] = await Promise.allSettled([
@@ -57240,9 +57378,15 @@ var MultiPlatformMobileService = class {
         ...setup2 ? { setup: setup2 } : {}
       };
     })();
-    const iosEntry = iosSettled.status === "fulfilled" ? { status: "ok", platform: "ios", deviceCount: iosDevices.length, setup: setupForIosDevices(iosDevices, this.iosManaged) } : (() => {
-      const failure2 = publicError(iosSettled.reason);
-      const setup2 = setupForIosError(failure2.code, this.iosManaged);
+    const iosFailureManaged = iosSettled.status === "rejected" ? getIosErrorBinding(iosSettled.reason) ?? this.defaultIosManaged : this.defaultIosManaged;
+    const iosEntry = iosSettled.status === "fulfilled" ? {
+      status: "ok",
+      platform: "ios",
+      deviceCount: iosDevices.length,
+      setup: setupForIosDevices(iosDevices, this.defaultIosManaged)
+    } : (() => {
+      const failure2 = tagErrorPlatform(iosSettled.reason, "ios", iosFailureManaged);
+      const setup2 = setupForIosError(failure2.code, iosFailureManaged);
       return {
         status: "unavailable",
         platform: "ios",
@@ -57252,8 +57396,8 @@ var MultiPlatformMobileService = class {
     })();
     if (androidSettled.status === "rejected" && iosSettled.status === "rejected") {
       const androidFailure = publicError(androidSettled.reason);
-      const iosFailure = publicError(iosSettled.reason);
-      const { primary, setup: setup2 } = this.chooseDualFailurePrimary(androidFailure, iosFailure);
+      const iosFailure = tagErrorPlatform(iosSettled.reason, "ios", iosFailureManaged);
+      const { primary, setup: setup2 } = this.chooseDualFailurePrimary(androidFailure, iosFailure, iosFailureManaged);
       throw new MultiPlatformFailureError(primary, { android: androidEntry, ios: iosEntry }, setup2);
     }
     const devices = [...androidDevices, ...iosDevices];
@@ -57262,13 +57406,13 @@ var MultiPlatformMobileService = class {
     if (selectableCount > 0) {
       setup = buildMultiPlatformSelectDeviceSetup(selectableCount);
     } else if (devices.length > 0 && androidDevices.length === 0) {
-      setup = setupForIosDevices(iosDevices, this.iosManaged);
+      setup = setupForIosDevices(iosDevices, this.defaultIosManaged);
     } else if (devices.length > 0 && iosDevices.length === 0) {
       setup = setupForDevices(androidDevices);
     } else if (androidSettled.status === "fulfilled" && iosSettled.status === "rejected") {
       setup = setupForDevices(androidDevices);
     } else if (iosSettled.status === "fulfilled" && androidSettled.status === "rejected") {
-      setup = setupForIosDevices(iosDevices, this.iosManaged);
+      setup = setupForIosDevices(iosDevices, this.defaultIosManaged);
     } else {
       setup = multiPlatformHostSetup;
     }
@@ -57281,49 +57425,73 @@ var MultiPlatformMobileService = class {
   async selectDevice(endpointId, signal) {
     this.ensureRunning(signal);
     const targetPlatform = endpointId.startsWith("ios:") ? "ios" : "android";
-    if (targetPlatform === "ios") {
+    this.inFlightSelections += 1;
+    try {
+      if (targetPlatform === "ios") {
+        const requestedManaged = isManagedIosEndpointId(endpointId) ? this.iosManaged : false;
+        try {
+          const selected = await this.iosService.selectDevice(endpointId, signal);
+          const endpointManaged = isManagedIosEndpointId(selected.endpoint.endpointId) || selected.identity.udid !== void 0;
+          const deviceKey = selected.identity.udid ?? null;
+          for (const [existingToken, entry] of [...this.activeTokens.entries()]) {
+            if (entry.platform === "ios" && existingToken !== selected.targetToken && (entry.endpointId === selected.endpoint.endpointId || deviceKey !== null && entry.deviceKey === deviceKey)) {
+              this.recordRetired(existingToken, "ios", entry.iosManaged);
+            }
+          }
+          const pending = this.pendingDisposed.get(selected.targetToken);
+          this.pendingDisposed.delete(selected.targetToken);
+          if (pending?.disposition === "retired") {
+            this.recordRetired(selected.targetToken, "ios", pending.iosManaged ?? endpointManaged);
+          } else if (pending?.disposition !== "cleared") {
+            this.retiredTokens.delete(selected.targetToken);
+            this.activeTokens.set(selected.targetToken, {
+              platform: "ios",
+              endpointId: selected.endpoint.endpointId,
+              deviceKey,
+              iosManaged: endpointManaged
+            });
+          }
+          return {
+            ...selected,
+            endpoint: normalizeEndpointPlatform(selected.endpoint, "ios")
+          };
+        } catch (error62) {
+          throw tagErrorPlatform(error62, "ios", getIosErrorBinding(error62) ?? requestedManaged);
+        }
+      }
       try {
-        const selected = await this.iosService.selectDevice(endpointId, signal);
-        const deviceKey = selected.identity.udid ?? null;
+        const selected = await this.androidService.selectDevice(endpointId, signal);
+        const deviceKey = selected.identity.hardwareSerial;
         for (const [existingToken, entry] of [...this.activeTokens.entries()]) {
-          if (entry.platform === "ios" && existingToken !== selected.targetToken && (entry.endpointId === selected.endpoint.endpointId || deviceKey !== null && entry.deviceKey === deviceKey)) {
-            this.recordRetired(existingToken, "ios");
+          if (entry.platform === "android" && existingToken !== selected.targetToken && (entry.endpointId === selected.endpoint.endpointId || deviceKey !== null && entry.deviceKey === deviceKey)) {
+            this.recordRetired(existingToken, "android");
           }
         }
-        this.retiredTokens.delete(selected.targetToken);
-        this.activeTokens.set(selected.targetToken, {
-          platform: "ios",
-          endpointId: selected.endpoint.endpointId,
-          deviceKey
-        });
+        const pending = this.pendingDisposed.get(selected.targetToken);
+        this.pendingDisposed.delete(selected.targetToken);
+        if (pending?.disposition === "retired") {
+          this.recordRetired(selected.targetToken, "android");
+        } else if (pending?.disposition !== "cleared") {
+          this.retiredTokens.delete(selected.targetToken);
+          this.activeTokens.set(selected.targetToken, {
+            platform: "android",
+            endpointId: selected.endpoint.endpointId,
+            deviceKey,
+            iosManaged: false
+          });
+        }
         return {
           ...selected,
-          endpoint: normalizeEndpointPlatform(selected.endpoint, "ios")
+          endpoint: normalizeEndpointPlatform(selected.endpoint, "android")
         };
       } catch (error62) {
-        throw tagErrorPlatform(error62, "ios");
+        throw tagErrorPlatform(error62, "android");
       }
-    }
-    try {
-      const selected = await this.androidService.selectDevice(endpointId, signal);
-      const deviceKey = selected.identity.hardwareSerial;
-      for (const [existingToken, entry] of [...this.activeTokens.entries()]) {
-        if (entry.platform === "android" && existingToken !== selected.targetToken && (entry.endpointId === selected.endpoint.endpointId || deviceKey !== null && entry.deviceKey === deviceKey)) {
-          this.recordRetired(existingToken, "android");
-        }
+    } finally {
+      this.inFlightSelections -= 1;
+      if (this.inFlightSelections === 0) {
+        this.pendingDisposed.clear();
       }
-      this.retiredTokens.delete(selected.targetToken);
-      this.activeTokens.set(selected.targetToken, {
-        platform: "android",
-        endpointId: selected.endpoint.endpointId,
-        deviceKey
-      });
-      return {
-        ...selected,
-        endpoint: normalizeEndpointPlatform(selected.endpoint, "android")
-      };
-    } catch (error62) {
-      throw tagErrorPlatform(error62, "android");
     }
   }
   observe(targetToken, signal, includeScreenshot) {
@@ -57880,7 +58048,7 @@ var platformFilterInputSchema = external_exports.strictObject({
   platform: external_exports.enum(["android", "ios"]).optional()
 });
 var multiPlatformAppIdSchema = external_exports.union([packageNameSchema, iosBundleIdSchema]);
-async function safelyMultiPlatform(operation, iosManaged, platformHint) {
+async function safelyMultiPlatform(operation, defaultIosManaged, platformHint) {
   try {
     return await operation();
   } catch (error62) {
@@ -57894,7 +58062,9 @@ async function safelyMultiPlatform(operation, iosManaged, platformHint) {
       );
     }
     const failure2 = publicError(error62);
-    const platform = getRoutedErrorPlatform(error62) ?? platformHint;
+    const routed = getRoutedErrorContext(error62) ?? getRoutedErrorContext(failure2);
+    const platform = routed?.platform ?? platformHint;
+    const iosManaged = routed?.iosManaged ?? getIosErrorBinding(error62) ?? getIosErrorBinding(failure2) ?? defaultIosManaged();
     const setup = platform === "ios" ? setupForIosError(failure2.code, iosManaged) : platform === "android" ? setupForError(failure2.code, failure2.actionMayHaveRun) : setupForError(failure2.code, failure2.actionMayHaveRun) ?? setupForIosError(failure2.code, iosManaged);
     process.stderr.write(`mobile-use: ${failure2.code}
 `);
@@ -57907,7 +58077,7 @@ function createMobileUseServer(service) {
     { name: SERVER_NAME, version: SERVER_VERSION },
     { instructions: prompts.instructions }
   );
-  const execute2 = (operation, platformHint) => safelyMultiPlatform(operation, service.iosManaged, platformHint);
+  const execute2 = (operation, platformHint) => safelyMultiPlatform(operation, () => service.defaultIosManaged ?? service.iosManaged, platformHint);
   server.registerTool("mobile_ios_runtime", {
     ...prompts.tools.mobile_ios_runtime,
     inputSchema: external_exports.strictObject({ action: iosRuntimeActionSchema }),
