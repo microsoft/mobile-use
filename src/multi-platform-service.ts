@@ -138,9 +138,11 @@ function normalizeFilterArgs(
   return { platform: optionsOrSignal?.platform, signal: maybeSignal };
 }
 
-function isAbortOrStopError(error: unknown, signal?: AbortSignal): boolean {
-  if (signal?.aborted) return true;
-  return error instanceof MobileUseError && (error.code === "CANCELLED" || error.code === "SERVER_STOPPED");
+function rethrowIfAbortOrStop(error: unknown, signal?: AbortSignal): void {
+  checkCancelled(signal);
+  if (error instanceof MobileUseError && (error.code === "CANCELLED" || error.code === "SERVER_STOPPED")) {
+    throw error;
+  }
 }
 
 function normalizeEndpointPlatform(endpoint: DeviceEndpoint, platform: MobilePlatform): DeviceEndpoint {
@@ -341,11 +343,12 @@ export class MultiPlatformMobileService implements MultiPlatformService {
       this.iosService.doctor(signal),
     ]);
 
-    if (androidSettled.status === "rejected" && isAbortOrStopError(androidSettled.reason, signal)) {
-      throw publicError(androidSettled.reason);
+    this.ensureRunning(signal);
+    if (androidSettled.status === "rejected") {
+      rethrowIfAbortOrStop(androidSettled.reason, signal);
     }
-    if (iosSettled.status === "rejected" && isAbortOrStopError(iosSettled.reason, signal)) {
-      throw publicError(iosSettled.reason);
+    if (iosSettled.status === "rejected") {
+      rethrowIfAbortOrStop(iosSettled.reason, signal);
     }
 
     const androidEntry: AndroidPlatformDoctor = androidSettled.status === "fulfilled"
@@ -489,11 +492,12 @@ export class MultiPlatformMobileService implements MultiPlatformService {
       this.iosService.listDevices(signal),
     ]);
 
-    if (androidSettled.status === "rejected" && isAbortOrStopError(androidSettled.reason, signal)) {
-      throw publicError(androidSettled.reason);
+    this.ensureRunning(signal);
+    if (androidSettled.status === "rejected") {
+      rethrowIfAbortOrStop(androidSettled.reason, signal);
     }
-    if (iosSettled.status === "rejected" && isAbortOrStopError(iosSettled.reason, signal)) {
-      throw publicError(iosSettled.reason);
+    if (iosSettled.status === "rejected") {
+      rethrowIfAbortOrStop(iosSettled.reason, signal);
     }
 
     const androidDevices = androidSettled.status === "fulfilled"

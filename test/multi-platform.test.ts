@@ -8,8 +8,9 @@ import { build } from "esbuild";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { MobileUseService } from "../src/device-session.js";
-import { isRecord, MobileUseError } from "../src/errors.js";
+import { checkCancelled, isRecord, MobileUseError } from "../src/errors.js";
 import { IosMobileUseService } from "../src/ios/device-session.js";
+import { usbFailure, type UsbBackend, type UsbDevice } from "../src/ios/usb.js";
 import {
   MultiPlatformFailureError,
   MultiPlatformMobileService,
@@ -38,6 +39,26 @@ function payload(result: Awaited<ReturnType<Client["callTool"]>>): Record<string
   return parsed;
 }
 
+function fakeUsbBackend(listImpl: (signal?: AbortSignal) => Promise<UsbDevice[]>): UsbBackend {
+  return {
+    list: listImpl,
+    async connect() {
+      throw usbFailure("DEVICE_NOT_FOUND");
+    },
+    async readBuid() {
+      return "00000000-0000000000000000";
+    },
+    async readPairRecord() {
+      throw usbFailure("DEVICE_NOT_FOUND");
+    },
+  };
+}
+
+const unavailableIosUsb = fakeUsbBackend(async (signal) => {
+  checkCancelled(signal);
+  throw usbFailure("IOS_USB_UNAVAILABLE");
+});
+
 test("createMobileService ignores MOBILE_USE_PLATFORM and supports external WDA coexistence by default", async (t) => {
   const iosHttp = await createIosFixture();
   t.after(async () => {
@@ -45,29 +66,38 @@ test("createMobileService ignores MOBILE_USE_PLATFORM and supports external WDA 
   });
 
   for (const legacyValue of [undefined, "android", "ios", "unsupported-legacy-mode"]) {
-    const service = createMobileService({
-      MOBILE_USE_ADB_PATH: missingAdbPath,
-      ...(legacyValue === undefined ? {} : { MOBILE_USE_PLATFORM: legacyValue }),
-    });
+    const service = createMobileService(
+      {
+        MOBILE_USE_ADB_PATH: missingAdbPath,
+        ...(legacyValue === undefined ? {} : { MOBILE_USE_PLATFORM: legacyValue }),
+      },
+      { iosUsb: unavailableIosUsb },
+    );
     assert.ok(service instanceof MultiPlatformMobileService);
     assert.equal(service.iosManaged, true);
     await service.stop();
   }
 
-  const externalModeService = createMobileService({
-    MOBILE_USE_ADB_PATH: missingAdbPath,
-    MOBILE_USE_IOS_RUNTIME: "external",
-    MOBILE_USE_WDA_URL: iosHttp.url,
-  });
+  const externalModeService = createMobileService(
+    {
+      MOBILE_USE_ADB_PATH: missingAdbPath,
+      MOBILE_USE_IOS_RUNTIME: "external",
+      MOBILE_USE_WDA_URL: iosHttp.url,
+    },
+    { iosUsb: unavailableIosUsb },
+  );
   t.after(async () => {
     await externalModeService.stop();
   });
   assert.equal(externalModeService.iosManaged, false);
 
-  const defaultCoexistenceService = createMobileService({
-    MOBILE_USE_ADB_PATH: missingAdbPath,
-    MOBILE_USE_WDA_URL: iosHttp.url,
-  });
+  const defaultCoexistenceService = createMobileService(
+    {
+      MOBILE_USE_ADB_PATH: missingAdbPath,
+      MOBILE_USE_WDA_URL: iosHttp.url,
+    },
+    { iosUsb: unavailableIosUsb },
+  );
   t.after(async () => {
     await defaultCoexistenceService.stop();
   });
@@ -91,10 +121,13 @@ test("createMobileService ignores MOBILE_USE_PLATFORM and supports external WDA 
 test("default createMobileService with only MOBILE_USE_WDA_URL emits external WDA setup across listDevices, doctor, and MCP errors", async (t) => {
   const iosHttp = await createIosFixture();
   let iosHttpClosed = false;
-  const service = createMobileService({
-    MOBILE_USE_ADB_PATH: missingAdbPath,
-    MOBILE_USE_WDA_URL: iosHttp.url,
-  });
+  const service = createMobileService(
+    {
+      MOBILE_USE_ADB_PATH: missingAdbPath,
+      MOBILE_USE_WDA_URL: iosHttp.url,
+    },
+    { iosUsb: unavailableIosUsb },
+  );
   const server = createMobileUseServer(service);
   const client = new Client({ name: "external-wda-default-check", version: "0.1.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -160,6 +193,86 @@ test("default createMobileService with only MOBILE_USE_WDA_URL emits external WD
   const unreachableCombinedPayload = payload(unreachableCombined);
   assert.match(JSON.stringify(unreachableCombinedPayload.setup), /MOBILE_USE_WDA_URL/);
   assert.doesNotMatch(JSON.stringify(unreachableCombinedPayload.setup), /MOBILE_USE_IOS_RUNNER_BUNDLE_ID/);
+});
+
+test("default createMobileService with successful USB enumeration handles empty and attached USB inventories deterministically", async (t) => {
+  const iosHttp = await createIosFixture();
+  let iosHttpClosed = false;
+  let usbInventory: UsbDevice[] = [
+    { udid: "00008110-0011223344556677", deviceId: 1 },
+  ];
+  const deterministicUsb = fakeUsbBackend(async (signal) => {
+    checkCancelled(signal);
+    return [...usbInventory];
+  });
+  const service = createMobileService(
+    {
+      MOBILE_USE_ADB_PATH: missingAdbPath,
+      MOBILE_USE_WDA_URL: iosHttp.url,
+    },
+    { iosUsb: deterministicUsb },
+  );
+  t.after(async () => {
+    await service.stop();
+    if (!iosHttpClosed) {
+      await iosHttp.close();
+    }
+  });
+
+  // Attached USB device + reachable external WDA: discovers both USB (offline until runtime started) and external WDA (selectable)
+  const withAttachedUsb = await service.listDevices({ platform: "ios" });
+  assert.equal(withAttachedUsb.devices.length, 2);
+  assert.equal(withAttachedUsb.devices.some((d) => d.endpointId === "ios:usb:00008110-0011223344556677" && !d.selectable), true);
+  assert.equal(withAttachedUsb.devices.some((d) => !d.endpointId.startsWith("ios:usb:") && d.selectable), true);
+  assert.match(JSON.stringify(withAttachedUsb.setup), /configured WDA endpoint/);
+
+  // Empty USB inventory + unreachable external WDA: returns offline external entry with external WDA setup guidance
+  usbInventory = [];
+  await iosHttp.close();
+  iosHttpClosed = true;
+
+  const withEmptyUsbAndDownWda = await service.listDevices({ platform: "ios" });
+  assert.equal(withEmptyUsbAndDownWda.devices.length, 1);
+  assert.equal(withEmptyUsbAndDownWda.devices[0]?.state, "offline");
+  assert.equal(withEmptyUsbAndDownWda.devices[0]?.selectable, false);
+  assert.match(JSON.stringify(withEmptyUsbAndDownWda.setup), /MOBILE_USE_WDA_URL/);
+  assert.doesNotMatch(JSON.stringify(withEmptyUsbAndDownWda.setup), /MOBILE_USE_IOS_RUNNER_BUNDLE_ID/);
+});
+
+test("MultiPlatformMobileService preserves CANCELLED when Android fails with ADB_NOT_FOUND before iOS check is aborted", async (t) => {
+  const missingAdb = new FakeAdb();
+  missingAdb.handler = () => {
+    throw new MobileUseError("ADB_NOT_FOUND", "adb missing", "Install Android Platform-Tools");
+  };
+  missingAdb.startServerHandler = async () => {
+    throw new MobileUseError("ADB_NOT_FOUND", "adb missing", "Install Android Platform-Tools");
+  };
+
+  let abortDoctorController: AbortController | undefined;
+  let abortListController: AbortController | undefined;
+  const androidService = new MobileUseService(missingAdb);
+  const iosService = new IosMobileUseService(undefined);
+  iosService.doctor = async (signal?: AbortSignal) => {
+    abortDoctorController?.abort();
+    checkCancelled(signal);
+    throw new Error("expected cancellation");
+  };
+  iosService.listDevices = async (signal?: AbortSignal) => {
+    abortListController?.abort();
+    checkCancelled(signal);
+    throw new Error("expected cancellation");
+  };
+
+  const multi = new MultiPlatformMobileService(androidService, iosService);
+  t.after(async () => {
+    await multi.stop();
+  });
+
+  abortDoctorController = new AbortController();
+  await assert.rejects(() => multi.doctor(abortDoctorController!.signal), hasCode("CANCELLED"));
+
+  abortListController = new AbortController();
+  await assert.rejects(() => multi.listDevices(abortListController!.signal), hasCode("CANCELLED"));
 });
 
 test("MultiPlatformMobileService simultaneous doctor and listDevices handle partial availability and platform filters", async (t) => {

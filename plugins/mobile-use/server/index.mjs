@@ -57073,9 +57073,11 @@ function normalizeFilterArgs(optionsOrSignal, maybeSignal) {
   }
   return { platform: optionsOrSignal?.platform, signal: maybeSignal };
 }
-function isAbortOrStopError(error62, signal) {
-  if (signal?.aborted) return true;
-  return error62 instanceof MobileUseError && (error62.code === "CANCELLED" || error62.code === "SERVER_STOPPED");
+function rethrowIfAbortOrStop(error62, signal) {
+  checkCancelled(signal);
+  if (error62 instanceof MobileUseError && (error62.code === "CANCELLED" || error62.code === "SERVER_STOPPED")) {
+    throw error62;
+  }
 }
 function normalizeEndpointPlatform(endpoint, platform) {
   return endpoint.platform === platform ? endpoint : { ...endpoint, platform };
@@ -57240,11 +57242,12 @@ var MultiPlatformMobileService = class {
       this.androidService.doctor(signal),
       this.iosService.doctor(signal)
     ]);
-    if (androidSettled.status === "rejected" && isAbortOrStopError(androidSettled.reason, signal)) {
-      throw publicError(androidSettled.reason);
+    this.ensureRunning(signal);
+    if (androidSettled.status === "rejected") {
+      rethrowIfAbortOrStop(androidSettled.reason, signal);
     }
-    if (iosSettled.status === "rejected" && isAbortOrStopError(iosSettled.reason, signal)) {
-      throw publicError(iosSettled.reason);
+    if (iosSettled.status === "rejected") {
+      rethrowIfAbortOrStop(iosSettled.reason, signal);
     }
     const androidEntry = androidSettled.status === "fulfilled" ? { ...androidSettled.value, setup: phoneSetup } : (() => {
       const failure2 = publicError(androidSettled.reason);
@@ -57360,11 +57363,12 @@ var MultiPlatformMobileService = class {
       this.androidService.listDevices(signal),
       this.iosService.listDevices(signal)
     ]);
-    if (androidSettled.status === "rejected" && isAbortOrStopError(androidSettled.reason, signal)) {
-      throw publicError(androidSettled.reason);
+    this.ensureRunning(signal);
+    if (androidSettled.status === "rejected") {
+      rethrowIfAbortOrStop(androidSettled.reason, signal);
     }
-    if (iosSettled.status === "rejected" && isAbortOrStopError(iosSettled.reason, signal)) {
-      throw publicError(iosSettled.reason);
+    if (iosSettled.status === "rejected") {
+      rethrowIfAbortOrStop(iosSettled.reason, signal);
     }
     const androidDevices = androidSettled.status === "fulfilled" ? androidSettled.value.map((device) => normalizeEndpointPlatform(device, "android")) : [];
     const iosDevices = iosSettled.status === "fulfilled" ? iosSettled.value.map((device) => normalizeEndpointPlatform(device, "ios")) : [];
@@ -57582,17 +57586,20 @@ var MultiPlatformMobileService = class {
 };
 
 // src/service-factory.ts
-function createMobileService(environment = process.env) {
+function createMobileService(environment = process.env, options = {}) {
   const androidService = new MobileUseService(new AdbClient(environment));
   const rawIosMode = environment.MOBILE_USE_IOS_RUNTIME;
   const iosMode = rawIosMode ?? "managed";
   const iosService = iosMode === "external" ? new IosMobileUseService(environment.MOBILE_USE_WDA_URL) : new IosMobileUseService(
     environment.MOBILE_USE_WDA_URL,
     Date.now,
-    new ManagedIosRuntimePool(() => {
-      if (iosMode !== "managed") throw runtimeFailure("IOS_RUNTIME_CONFIG_INVALID");
-      return readRuntimeConfig(environment);
-    }),
+    new ManagedIosRuntimePool(
+      () => {
+        if (iosMode !== "managed") throw runtimeFailure("IOS_RUNTIME_CONFIG_INVALID");
+        return readRuntimeConfig(environment);
+      },
+      options.iosUsb
+    ),
     rawIosMode === void 0
   );
   return new MultiPlatformMobileService(androidService, iosService, {

@@ -3,10 +3,18 @@ import { MobileUseService } from "./device-session.js";
 import { IosMobileUseService } from "./ios/device-session.js";
 import { ManagedIosRuntimePool, readRuntimeConfig } from "./ios/runtime.js";
 import { runtimeFailure } from "./ios/runtime-process.js";
+import type { UsbBackend } from "./ios/usb.js";
 import type { MultiPlatformService } from "./mobile-service.js";
 import { MultiPlatformMobileService } from "./multi-platform-service.js";
 
-export function createMobileService(environment: NodeJS.ProcessEnv = process.env): MultiPlatformService {
+export interface CreateMobileServiceOptions {
+  iosUsb?: UsbBackend;
+}
+
+export function createMobileService(
+  environment: NodeJS.ProcessEnv = process.env,
+  options: CreateMobileServiceOptions = {},
+): MultiPlatformService {
   const androidService = new MobileUseService(new AdbClient(environment));
   const rawIosMode = environment.MOBILE_USE_IOS_RUNTIME;
   const iosMode = rawIosMode ?? "managed";
@@ -15,10 +23,13 @@ export function createMobileService(environment: NodeJS.ProcessEnv = process.env
     : new IosMobileUseService(
       environment.MOBILE_USE_WDA_URL,
       Date.now,
-      new ManagedIosRuntimePool(() => {
-        if (iosMode !== "managed") throw runtimeFailure("IOS_RUNTIME_CONFIG_INVALID");
-        return readRuntimeConfig(environment);
-      }),
+      new ManagedIosRuntimePool(
+        () => {
+          if (iosMode !== "managed") throw runtimeFailure("IOS_RUNTIME_CONFIG_INVALID");
+          return readRuntimeConfig(environment);
+        },
+        options.iosUsb,
+      ),
       rawIosMode === undefined,
     );
 
