@@ -10,8 +10,7 @@ import {
   buildAndroidSelectDeviceSetup,
   buildIosSelectDeviceSetup,
   buildMultiPlatformSelectDeviceSetup,
-  iosExternalPromptPack,
-  iosManagedPromptPack,
+  iosRuntimeToolPrompt,
   iosSetup,
   iosSharedSafetyInstructions,
   managedIosSetup,
@@ -20,6 +19,7 @@ import {
   platformToolsSetup,
   type CoreToolName,
 } from "../src/prompts/index.js";
+import * as promptsIndex from "../src/prompts/index.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const coreToolNames: readonly CoreToolName[] = [
@@ -37,13 +37,14 @@ const coreToolNames: readonly CoreToolName[] = [
   "mobile_app_management",
 ];
 
-test("prompt packs define complete tool metadata and runtime-specific tool gating", () => {
+test("prompt packs define complete tool metadata, retire single-platform iOS packs, and preserve 120s TTL", () => {
   const packs = [
     ["android", androidPromptPack],
-    ["ios-external", iosExternalPromptPack],
-    ["ios-managed", iosManagedPromptPack],
     ["multi-platform", multiPlatformPromptPack],
   ] as const;
+
+  const stripExportProgressNote = (text: string): string =>
+    text.replaceAll("30 seconds without file-size progress", "");
 
   for (const [label, pack] of packs) {
     assert.ok(pack.instructions.length > 0);
@@ -51,13 +52,29 @@ test("prompt packs define complete tool metadata and runtime-specific tool gatin
       const prompt = pack.tools[name];
       assert.ok(prompt.title.length > 0, `${label} missing title for ${name}`);
       assert.ok(prompt.description.length > 0, `${label} missing description for ${name}`);
+      assert.doesNotMatch(stripExportProgressNote(prompt.description), /\b30s\b|\b30 seconds\b/);
     }
+    assert.doesNotMatch(stripExportProgressNote(pack.instructions), /\b30s\b|\b30 seconds\b/);
   }
 
   assert.equal("mobile_ios_runtime" in androidPromptPack.tools, false);
-  assert.equal("mobile_ios_runtime" in iosExternalPromptPack.tools, false);
-  assert.ok(iosManagedPromptPack.tools.mobile_ios_runtime.description.includes("confirm_trust"));
+  assert.equal(multiPlatformPromptPack.tools.mobile_ios_runtime, iosRuntimeToolPrompt);
   assert.ok(multiPlatformPromptPack.tools.mobile_ios_runtime.description.includes("confirm_trust"));
+  assert.match(multiPlatformPromptPack.tools.mobile_tap.description, /120s/);
+  assert.match(androidPromptPack.tools.mobile_tap.description, /120 seconds/);
+
+  for (const retiredExport of [
+    "iosExternalPromptPack",
+    "iosManagedPromptPack",
+    "iosExternalToolPrompts",
+    "iosManagedToolPrompts",
+    "iosInstructions",
+    "managedIosInstructions",
+  ]) {
+    assert.equal(retiredExport in promptsIndex, false, `${retiredExport} must be retired from prompts index`);
+  }
+  assert.doesNotMatch(iosSetup.steps.join("\n"), /MOBILE_USE_PLATFORM/);
+  assert.doesNotMatch(managedIosSetup.steps.join("\n"), /MOBILE_USE_PLATFORM/);
 });
 
 test("multi-platform prompt pack replaces unsupported-mode stubs with simultaneous Android and iOS contracts", () => {

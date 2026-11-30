@@ -4,7 +4,7 @@ import type { AdbConnection, MonitorFactory, TransportMonitor } from "./adb.js";
 import { AndroidBackend, isPointerButton, validateText } from "./android.js";
 import type { Hierarchy, Screenshot } from "./android.js";
 import { checkCancelled, MobileUseError, publicError } from "./errors.js";
-import type { AndroidDoctor, MobileService } from "./mobile-service.js";
+import type { AndroidDoctor, AndroidMobileService } from "./mobile-service.js";
 import { compareScreens, containsPoint, interactionRegion, intersects } from "./screen-guard.js";
 import { actionSchema, recordingActionSchema } from "./types.js";
 import { isAdbText } from "./text-input.js";
@@ -119,7 +119,7 @@ function readFailure(error: unknown): ReadStatus {
   return { status: "unavailable", error: failure.toJSON() };
 }
 
-export class MobileUseService implements MobileService {
+export class MobileUseService implements AndroidMobileService {
   readonly platform = "android";
   private readonly targets = new Map<string, AndroidTargetSession>();
   private readonly retiredTokens = new Map<string, "stale" | "lost">();

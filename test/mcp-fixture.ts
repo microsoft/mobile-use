@@ -1,7 +1,7 @@
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { MobileUseService } from "../src/device-session.js";
 import { MobileUseError } from "../src/errors.js";
-import { createMobileUseServer } from "../src/tools.js";
+import { createAndroidMobileUseServer } from "../src/tools-android.js";
 import { chunk, editField, FakeAdb, FakeMonitors, hierarchy, node, pixelPng, recorderHelp, USB_LINE, WIFI_LINE, windowXml, windowsXml } from "./helpers.js";
 
 const adb = new FakeAdb();
@@ -155,7 +155,7 @@ if (setupScenario.startsWith("app-")) {
   };
 }
 const service = new MobileUseService(adb, monitors.factory);
-const server = serveStdio(() => createMobileUseServer(service));
+const server = serveStdio(() => createAndroidMobileUseServer(service));
 const stop = (): void => {
   service.stop();
   void server.close().catch(() => {

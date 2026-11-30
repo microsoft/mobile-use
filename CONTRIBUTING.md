@@ -186,9 +186,9 @@ and iOS is not an accepted plugin capability while WDA personal signing/onboardi
 device bring-up and real-hardware acceptance are incomplete. See
 [iOS MVP status and development setup](docs/ios-mvp.md).
 
-`src\service-factory.ts` chooses the Android `MobileUseService` by default, or `IosMobileUseService` for `MOBILE_USE_PLATFORM=ios`. Invalid platform modes fail explicitly; there is no automatic platform fallback. Both implement the explicit, implementation-independent `MobileService` tool-facing contract and manage concurrent `targetToken`-keyed device sessions with per-target serialization queues and bounded retired-token tracking (`STALE_TARGET` vs. `TRANSPORT_LOST`). Android selection deduplicates by endpoint or matching non-null `hardwareSerial`, retiring only the re-selected physical phone while leaving other active Android sessions, prepared helpers, and recordings intact.
+`src\service-factory.ts` constructs `MultiPlatformMobileService` (`src\multi-platform-service.ts`), coordinating concurrent Android (`MobileUseService`) and iOS (`IosMobileUseService`) target sessions without any startup-exclusive platform environment switch. `selectDevice` routes `ios:*` endpoints to iOS and all other endpoints to Android, tracking `targetToken` ownership in O(1) across active and bounded-FIFO retired tokens (`STALE_TARGET` vs. `TRANSPORT_LOST`). `doctor` and `listDevices` query both platforms in parallel (with optional per-call `platform` filtering) and succeed whenever at least one queried platform is available. Android selection deduplicates by endpoint or matching non-null `hardwareSerial`, retiring only the re-selected physical phone while leaving other active Android and iOS sessions, prepared helpers, and recordings intact.
 
-The default `MOBILE_USE_IOS_RUNTIME=external` adapter connects only to the explicitly configured local WDA URL. It never deploys/starts/stops that external Runner or forwarding. Opt-in `managed` mode constructs without eagerly throwing when `MOBILE_USE_IOS_RUNNER_BUNDLE_ID` is unset: passive USB discovery (`usbmux` `ListDevices`) still surfaces attached `ios:usb:<UDID>` endpoints as unselectable with setup guidance, while `doctor` and `mobile_ios_runtime` validate configuration lazily and surface `ios-runtime` remediation (`IOS_RUNTIME_CONFIG_INVALID`). `ManagedIosRuntimePool` manages concurrent per-UDID `ManagedIosRuntime` instances (using distinct ephemeral tunnel-port pairs when `MOBILE_USE_IOS_TUNNEL_PORT=0` and per-UDID lockfiles) and can coexist alongside an optional `MOBILE_USE_WDA_URL` endpoint. Neither iOS mode adds a Host/IPC/Grant layer. The development guide describes setup and platform-specific tool semantics; iOS requires explicit environment configuration even in the checked-in plugin.
+By default (`MOBILE_USE_IOS_RUNTIME` unset or `managed`), `IosMobileUseService` constructs with `ManagedIosRuntimePool` without eagerly throwing when `MOBILE_USE_IOS_RUNNER_BUNDLE_ID` is unset: passive USB discovery (`usbmux` `ListDevices`) surfaces attached `ios:usb:<UDID>` endpoints as unselectable with setup guidance, `ManagedIosRuntimePool` manages concurrent per-UDID `ManagedIosRuntime` instances (using distinct ephemeral tunnel-port pairs when `MOBILE_USE_IOS_TUNNEL_PORT=0` and per-UDID lockfiles), and an optional `MOBILE_USE_WDA_URL` endpoint can coexist alongside USB devices. Setting `MOBILE_USE_IOS_RUNTIME=external` disables managed USB discovery and connects only to the explicitly configured local WDA URL, never deploying/starting/stopping that external Runner or forwarding. Neither iOS mode adds a Host/IPC/Grant layer.
 
 Opt-in `managed` mode separates lifecycle/transport from UI semantics:
 `src\ios\runtime.ts` owns the go-ios v1.3.2 tunnel, image preparation, optional
@@ -212,8 +212,9 @@ Both execution paths force `GO_IOS_AGENT_HOST=127.0.0.1` and disable agent
 auto-start. After `image auto`, preparation independently invokes `image list`
 and requires a valid mounted-image signature from the pinned CLI's structured
 stderr logs before installation/trust; a zero exit status alone is insufficient.
-The extra `mobile_ios_runtime` tool is an optional explicit `MobileService`
-capability, registered only for managed iOS. Discovery and selection never
+`mobile_ios_runtime` is registered unconditionally on the 13-tool multi-platform
+server (`src\tools.ts`), while `src\tools-android.ts` registers the 12-tool
+Android-only contract. Discovery and selection never
 install or start. Runner installation defaults off and is retained on exit.
 Start/trust confirmation acknowledge background preparation/launch; status
 bypasses the UI queue so long native operations do not hold an MCP call open.

@@ -1,18 +1,36 @@
 import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { isRecord } from "../src/errors.js";
+import { MobileUseService } from "../src/device-session.js";
+import { isRecord, MobileUseError } from "../src/errors.js";
 import { IosMobileUseService } from "../src/ios/device-session.js";
 import { ManagedIosRuntimePool, readRuntimeConfig } from "../src/ios/runtime.js";
 import type { RuntimeCommands } from "../src/ios/runtime-process.js";
 import { usbFailure, type UsbBackend } from "../src/ios/usb.js";
-import { createIosFixture } from "./ios-fixture.js";
+import { MultiPlatformMobileService } from "../src/multi-platform-service.js";
 import { createMobileUseServer } from "../src/tools.js";
+import { FakeAdb } from "./helpers.js";
+import { createIosFixture } from "./ios-fixture.js";
 import { IOS_ENDPOINT, IOS_OTHER_UDID, IOS_UDID, runtimeFixture, waitRuntimeState } from "./ios-runtime-fixture.js";
+
+const missingAdbPath = path.join(
+  tmpdir(),
+  process.platform === "win32" ? "deliberately-missing-adb.exe" : "deliberately-missing-adb",
+);
+
+function unavailableAndroidService(): MobileUseService {
+  const adb = new FakeAdb();
+  adb.handler = () => {
+    throw new MobileUseError("ADB_NOT_FOUND", "Fixture ADB is missing.", "Install Platform-Tools.");
+  };
+  return new MobileUseService(adb);
+}
 
 function payload(result: { content?: unknown }): Record<string, unknown> {
   assert.ok(Array.isArray(result.content));
@@ -29,7 +47,12 @@ for (const mode of ["legacy", "auto"] as const) {
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [fileURLToPath(new URL("../src/index.js", import.meta.url))],
-      env: { ...getDefaultEnvironment(), MOBILE_USE_PLATFORM: "ios", MOBILE_USE_WDA_URL: http.url },
+      env: {
+        ...getDefaultEnvironment(),
+        MOBILE_USE_ADB_PATH: missingAdbPath,
+        MOBILE_USE_IOS_RUNTIME: "external",
+        MOBILE_USE_WDA_URL: http.url,
+      },
       stderr: "pipe",
     });
     let stderr = "";
@@ -42,10 +65,11 @@ for (const mode of ["legacy", "auto"] as const) {
       await http.close();
     });
     await client.connect(transport);
-    assert.match(client.getInstructions() ?? "", /server is in iOS mode/);
-    assert.doesNotMatch(client.getInstructions() ?? "", /MSMT|WAITING_APPROVAL/);
+    assert.match(client.getInstructions() ?? "", /simultaneous Android 11\+ and iOS 17\+/);
+    assert.doesNotMatch(client.getInstructions() ?? "", /MSMT|WAITING_APPROVAL|server is in iOS mode/);
     const tools = (await client.listTools()).tools;
-    assert.equal(tools.some((tool) => tool.name === "mobile_ios_runtime"), false);
+    assert.equal(tools.length, 13);
+    assert.equal(tools.some((tool) => tool.name === "mobile_ios_runtime"), true);
     for (const name of ["mobile_doctor", "mobile_list_devices", "mobile_select_device", "mobile_observe",
       "mobile_tap", "mobile_swipe", "mobile_input_text", "mobile_press_key", "mobile_app_management"]) {
       assert.ok(tools.some((tool) => tool.name === name));
@@ -56,7 +80,9 @@ for (const mode of ["legacy", "auto"] as const) {
     assert.equal(selection?.annotations?.readOnlyHint, false);
     assert.equal(selection?.annotations?.destructiveHint, true);
     assert.equal(selection?.annotations?.idempotentHint, false);
-    const doctor = payload(await client.callTool({ name: "mobile_doctor", arguments: {} }));
+    const unfilteredDoctor = payload(await client.callTool({ name: "mobile_doctor", arguments: {} }));
+    assert.equal(unfilteredDoctor.status, "partial");
+    const doctor = payload(await client.callTool({ name: "mobile_doctor", arguments: { platform: "ios" } }));
     assert.equal(doctor.platform, "ios");
     assert.equal("adbExecutable" in doctor, false);
     const devices = payload(await client.callTool({ name: "mobile_list_devices", arguments: {} })).devices;
@@ -132,7 +158,8 @@ for (const mode of ["legacy", "auto"] as const) {
 for (const mode of ["legacy", "auto"] as const) {
   test(`managed iOS runtime integrates with existing MCP selection/input over ${mode}`, async (t) => {
     const f = await runtimeFixture(t);
-    const server = createMobileUseServer(f.service);
+    const multiService = new MultiPlatformMobileService(unavailableAndroidService(), f.service, { hasExplicitIosConfig: true });
+    const server = createMobileUseServer(multiService);
     const client = new Client({ name: "managed-ios-fixture", version: "0.1.0" }, { versionNegotiation: { mode } });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     t.after(async () => { await client.close(); await server.close(); });
@@ -140,8 +167,8 @@ for (const mode of ["legacy", "auto"] as const) {
     await client.connect(clientTransport);
     const tools = (await client.listTools()).tools;
     assert.equal(tools.find((tool) => tool.name === "mobile_ios_runtime")?.annotations?.readOnlyHint, false);
-    assert.match(client.getInstructions() ?? "", /Managed USB mode/);
-    const doctor = payload(await client.callTool({ name: "mobile_doctor", arguments: {} }));
+    assert.match(client.getInstructions() ?? "", /mobile_ios_runtime/);
+    const doctor = payload(await client.callTool({ name: "mobile_doctor", arguments: { platform: "ios" } }));
     assert.equal(doctor.status, "runtime-not-ready");
     const start = await client.callTool({ name: "mobile_ios_runtime",
       arguments: { action: { kind: "start", endpointId: IOS_ENDPOINT } } });
@@ -182,8 +209,13 @@ for (const mode of ["legacy", "auto"] as const) {
   test(`managed main stdio connects before runtime startup over ${mode}`, async (t) => {
     const transport = new StdioClientTransport({
       command: process.execPath, args: [fileURLToPath(new URL("../src/index.js", import.meta.url))],
-      env: { ...getDefaultEnvironment(), MOBILE_USE_PLATFORM: "ios", MOBILE_USE_IOS_RUNTIME: "managed",
-        MOBILE_USE_IOS_RUNNER_BUNDLE_ID: "example.runner.xctrunner" }, stderr: "pipe",
+      env: {
+        ...getDefaultEnvironment(),
+        MOBILE_USE_ADB_PATH: missingAdbPath,
+        MOBILE_USE_IOS_RUNTIME: "managed",
+        MOBILE_USE_IOS_RUNNER_BUNDLE_ID: "example.runner.xctrunner",
+      },
+      stderr: "pipe",
     });
     const client = new Client({ name: "managed-main-entry-fixture", version: "0.1.0" }, { versionNegotiation: { mode } });
     t.after(() => client.close());
@@ -201,7 +233,11 @@ for (const mode of ["legacy", "auto"] as const) {
   });
 
   test(`managed main stdio connects without MOBILE_USE_IOS_RUNNER_BUNDLE_ID and surfaces ios-runtime guidance over ${mode}`, async (t) => {
-    const cleanEnv: Record<string, string> = { ...getDefaultEnvironment(), MOBILE_USE_PLATFORM: "ios", MOBILE_USE_IOS_RUNTIME: "managed" };
+    const cleanEnv: Record<string, string> = {
+      ...getDefaultEnvironment(),
+      MOBILE_USE_ADB_PATH: missingAdbPath,
+      MOBILE_USE_IOS_RUNTIME: "managed",
+    };
     delete cleanEnv.MOBILE_USE_IOS_RUNNER_BUNDLE_ID;
     const transport = new StdioClientTransport({
       command: process.execPath,
@@ -239,16 +275,17 @@ for (const mode of ["legacy", "auto"] as const) {
       async start() { throw new Error("unexpected start"); },
     };
     const pool = new ManagedIosRuntimePool(
-      () => readRuntimeConfig({ MOBILE_USE_PLATFORM: "ios", MOBILE_USE_IOS_RUNTIME: "managed" }),
+      () => readRuntimeConfig({ MOBILE_USE_IOS_RUNTIME: "managed" }),
       usb,
       commands,
       { platform: "win32" },
     );
-    const service = new IosMobileUseService(undefined, Date.now, pool);
-    const server = createMobileUseServer(service);
+    const iosService = new IosMobileUseService(undefined, Date.now, pool);
+    const multiService = new MultiPlatformMobileService(unavailableAndroidService(), iosService, { hasExplicitIosConfig: true });
+    const server = createMobileUseServer(multiService);
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "passive-usb-mcp-fixture", version: "0.1.0" }, { versionNegotiation: { mode } });
-    t.after(async () => { await client.close(); await server.close(); await service.stop(); });
+    t.after(async () => { await client.close(); await server.close(); await multiService.stop(); });
     await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
 
     const listed = payload(await client.callTool({ name: "mobile_list_devices", arguments: {} }));

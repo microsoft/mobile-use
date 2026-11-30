@@ -1,26 +1,37 @@
 import { AdbClient } from "./adb.js";
 import { MobileUseService } from "./device-session.js";
-import { MobileUseError } from "./errors.js";
 import { IosMobileUseService } from "./ios/device-session.js";
-import type { MobileService } from "./mobile-service.js";
 import { ManagedIosRuntimePool, readRuntimeConfig } from "./ios/runtime.js";
 import { runtimeFailure } from "./ios/runtime-process.js";
+import type { MultiPlatformService } from "./mobile-service.js";
+import { MultiPlatformMobileService } from "./multi-platform-service.js";
 
-export function createMobileService(environment: NodeJS.ProcessEnv = process.env): MobileService {
-  const platform = environment.MOBILE_USE_PLATFORM ?? "android";
-  if (platform === "android") return new MobileUseService(new AdbClient());
-  if (platform === "ios") {
-    const mode = environment.MOBILE_USE_IOS_RUNTIME ?? "external";
-    if (mode === "external") return new IosMobileUseService(environment.MOBILE_USE_WDA_URL);
-    return new IosMobileUseService(
+export function createMobileService(environment: NodeJS.ProcessEnv = process.env): MultiPlatformService {
+  const androidService = new MobileUseService(new AdbClient(environment));
+  const rawIosMode = environment.MOBILE_USE_IOS_RUNTIME;
+  const iosMode = rawIosMode ?? "managed";
+  const iosService = iosMode === "external"
+    ? new IosMobileUseService(environment.MOBILE_USE_WDA_URL)
+    : new IosMobileUseService(
       environment.MOBILE_USE_WDA_URL,
       Date.now,
       new ManagedIosRuntimePool(() => {
-        if (mode !== "managed") throw runtimeFailure("IOS_RUNTIME_CONFIG_INVALID");
+        if (iosMode !== "managed") throw runtimeFailure("IOS_RUNTIME_CONFIG_INVALID");
         return readRuntimeConfig(environment);
       }),
+      rawIosMode === undefined,
     );
-  }
-  throw new MobileUseError("INVALID_INPUT", "MOBILE_USE_PLATFORM must be android or ios.",
-    "Correct the plugin environment and restart Copilot.");
+
+  return new MultiPlatformMobileService(androidService, iosService, {
+    hasExplicitIosConfig: Boolean(
+      rawIosMode !== undefined ||
+      environment.MOBILE_USE_WDA_URL !== undefined ||
+      environment.MOBILE_USE_IOS_RUNNER_BUNDLE_ID !== undefined ||
+      environment.MOBILE_USE_IOS_RUNNER_IPA !== undefined ||
+      environment.MOBILE_USE_GO_IOS_PATH !== undefined ||
+      environment.MOBILE_USE_IOS_TUNNEL_PORT !== undefined ||
+      environment.MOBILE_USE_IOS_WDA_PORT !== undefined ||
+      environment.MOBILE_USE_IOS_STATE_DIR !== undefined,
+    ),
+  });
 }

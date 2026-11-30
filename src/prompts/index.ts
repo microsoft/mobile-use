@@ -20,14 +20,8 @@ export {
   managedIosSetup,
   type IosSetupGuidance,
 } from "./multi-platform/ios-setup.js";
-export { iosInstructions, iosSharedSafetyInstructions, managedIosInstructions } from "./multi-platform/ios-instructions.js";
-export {
-  iosExternalPromptPack,
-  iosExternalToolPrompts,
-  iosManagedPromptPack,
-  iosManagedToolPrompts,
-  iosRuntimeToolPrompt,
-} from "./multi-platform/ios-tools.js";
+export { iosSharedSafetyInstructions } from "./multi-platform/ios-instructions.js";
+export { iosRuntimeToolPrompt } from "./multi-platform/ios-tools.js";
 export {
   buildMultiPlatformSelectDeviceSetup,
   multiPlatformDeviceSelectionInstructions,

@@ -1,5 +1,4 @@
 import type { ErrorCode } from "../errors.js";
-import { iosInstructions, managedIosInstructions } from "../prompts/multi-platform/ios-instructions.js";
 import {
   buildIosSelectDeviceSetup,
   iosRuntimeSetup,
@@ -9,7 +8,7 @@ import {
 } from "../prompts/multi-platform/ios-setup.js";
 import type { DeviceEndpoint } from "../types.js";
 
-export { iosInstructions, iosRuntimeSetup, iosSetup, managedIosInstructions, managedIosSetup };
+export { iosRuntimeSetup, iosSetup, managedIosSetup };
 
 const iosErrorCodes = new Set<ErrorCode>([
   "WDA_CONFIG_INVALID",

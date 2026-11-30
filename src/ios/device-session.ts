@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { decodePng } from "../android.js";
 import { OBSERVATION_MAX_AGE_MS } from "../device-session.js";
 import { checkCancelled, MobileUseError, publicError } from "../errors.js";
-import type { MobileService, IosAppOperationResult, IosDoctor, IosForegroundApp, IosSelectedTarget } from "../mobile-service.js";
+import type { IosMobileService, IosAppOperationResult, IosDoctor, IosForegroundApp, IosSelectedTarget } from "../mobile-service.js";
 import { compareScreens, containsPoint, interactionRegion, intersects } from "../screen-guard.js";
 import { actionSchema } from "../types.js";
 import type {
@@ -85,7 +85,7 @@ async function awaitTargetQueue(queue: Promise<void>, signal?: AbortSignal): Pro
   checkCancelled(signal);
 }
 
-export class IosMobileUseService implements MobileService {
+export class IosMobileUseService implements IosMobileService {
   readonly platform = "ios";
   private readonly clients = new Map<string, WdaClient>();
   private readonly targets = new Map<string, IosTargetSession>();
@@ -98,8 +98,12 @@ export class IosMobileUseService implements MobileService {
   private closing: Promise<void> | undefined;
   readonly iosRuntime?: (action: IosRuntimeAction, signal?: AbortSignal) => Promise<IosRuntimeStatus>;
 
-  constructor(private readonly configuredUrl: string | undefined,
-    private readonly now: () => number = Date.now, private readonly runtime?: IosRuntime) {
+  constructor(
+    private readonly configuredUrl: string | undefined,
+    private readonly now: () => number = Date.now,
+    private readonly runtime?: IosRuntime,
+    private readonly optionalRuntime = false,
+  ) {
     if (runtime) {
       runtime.onLost = (event) => this.handleRuntimeLost(event);
       this.iosRuntime = (action, signal) => this.controlRuntime(action, signal);
@@ -306,10 +310,17 @@ export class IosMobileUseService implements MobileService {
               if (session.udid) this.retireTarget(session.token, "lost", true);
             }
             for (const [endpointId, owned] of [...this.ownedSessions.entries()]) {
-              if (owned.udid) this.ownedSessions.delete(endpointId);
+              if (owned.udid) this.retireEndpointSessions(endpointId);
             }
           }
-          throw error;
+          const canFallbackToExternal =
+            this.optionalRuntime &&
+            this.configuredUrl !== undefined &&
+            !this.isCancellationOrShutdown(error, signal) &&
+            this.readyRuntimeBindings().length === 0 &&
+            error instanceof MobileUseError &&
+            (error.code === "IOS_RUNTIME_CONFIG_INVALID" || error.code === "UNSUPPORTED_HOST");
+          if (!canFallbackToExternal) throw error;
         }
       }
       if (this.runtime && this.configuredUrl === undefined) {
@@ -366,7 +377,7 @@ export class IosMobileUseService implements MobileService {
           wdaUrl: client.url,
           iosVersion: probe.iosVersion,
           model: probe.model,
-          ...(this.runtime ? { runtime: this.runtime.status() } : {}),
+          ...(this.runtime && goIosVersion !== undefined ? { runtime: this.runtime.status() } : {}),
         };
       } catch (error) {
         if (error instanceof MobileUseError && invalidatingCodes.has(error.code)) {
