@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
@@ -105,22 +105,154 @@ function parseCliArgs(argv) {
   return { check, target, outDir };
 }
 
+const protectedRepoDirectories = [
+  "src",
+  "scripts",
+  "plugins",
+  "third_party",
+  "node_modules",
+  "test",
+  "docs",
+  ".git",
+  ".github",
+  "android-gesture-helper",
+  "android-text-helper",
+];
+
+const ownedPluginOutputEntries = new Set([
+  "plugin.json",
+  "mcp.json",
+  "LICENSE",
+  "THIRD_PARTY_NOTICES",
+  "assets",
+  "server",
+  "skills",
+]);
+
+function normalizeForCompare(targetPath) {
+  const resolved = path.resolve(targetPath);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+function isSamePath(left, right) {
+  return path.relative(normalizeForCompare(left), normalizeForCompare(right)) === "";
+}
+
 function isSameOrAncestor(candidate, targetPath) {
-  const rel = path.relative(path.resolve(candidate), path.resolve(targetPath));
+  const rel = path.relative(normalizeForCompare(candidate), normalizeForCompare(targetPath));
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
 
-function assertSafeOutDir(outDir, target) {
-  const resolved = path.resolve(outDir);
-  if (isSameOrAncestor(resolved, root)) {
-    throw new Error(`Refusing to write plugin output to repository root or ancestor: ${resolved}.`);
+function pathsOverlap(left, right) {
+  return isSameOrAncestor(left, right) || isSameOrAncestor(right, left);
+}
+
+async function resolveCanonicalPath(targetPath, maxSymlinkHops = 40) {
+  let current = path.resolve(targetPath);
+  const tail = [];
+  let hops = 0;
+
+  while (true) {
+    try {
+      const real = await realpath(current);
+      return tail.length > 0 ? path.join(real, ...tail.reverse()) : real;
+    } catch (error) {
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+      try {
+        const linkStats = await lstat(current);
+        if (linkStats.isSymbolicLink()) {
+          if (++hops > maxSymlinkHops) {
+            throw new Error(`Too many symbolic links while resolving output directory: ${targetPath}.`);
+          }
+          const linkTarget = await readlink(current);
+          current = path.resolve(path.dirname(current), linkTarget);
+          continue;
+        }
+      } catch (lstatError) {
+        if (lstatError.code !== "ENOENT" && lstatError.code !== "ENOTDIR") throw lstatError;
+      }
+      const parent = path.dirname(current);
+      if (parent === current) {
+        return tail.length > 0 ? path.join(current, ...tail.reverse()) : current;
+      }
+      tail.push(path.basename(current));
+      current = parent;
+    }
   }
-  if (target === "android-studio" && (isSameOrAncestor(resolved, pluginRoot) || isSameOrAncestor(pluginRoot, resolved))) {
-    throw new Error(`Refusing to write android-studio output into tracked plugin directory: ${resolved}.`);
+}
+
+async function isStrictlyInsideOwnedDist(canonicalOutDir, canonicalRoot) {
+  const canonicalDistRoot = await resolveCanonicalPath(path.join(canonicalRoot, "dist"));
+  return (
+    isSameOrAncestor(canonicalRoot, canonicalDistRoot) &&
+    !isSamePath(canonicalRoot, canonicalDistRoot) &&
+    isSameOrAncestor(canonicalDistRoot, canonicalOutDir) &&
+    !isSamePath(canonicalDistRoot, canonicalOutDir)
+  );
+}
+
+async function isOwnedPluginOutputDirectory(canonicalDir) {
+  const entries = await readdir(canonicalDir, { withFileTypes: true });
+  if (entries.length === 0) return true;
+  if (entries.some((entry) => entry.isSymbolicLink() || !ownedPluginOutputEntries.has(entry.name))) {
+    return false;
   }
-  if (target === "awesome-copilot" && path.relative(resolved, pluginRoot) !== "" && (isSameOrAncestor(resolved, pluginRoot) || isSameOrAncestor(pluginRoot, resolved))) {
-    throw new Error(`Refusing to write awesome-copilot output to overlapping path: ${resolved}.`);
+  try {
+    const manifestStat = await lstat(path.join(canonicalDir, "plugin.json"));
+    const mcpStat = await lstat(path.join(canonicalDir, "mcp.json"));
+    if (!manifestStat.isFile() || !mcpStat.isFile()) return false;
+    const emittedManifest = await readJson(path.join(canonicalDir, "plugin.json"));
+    const emittedMcp = await readJson(path.join(canonicalDir, "mcp.json"));
+    return emittedManifest?.name === "mobile-use" && Boolean(emittedMcp?.mcpServers?.["mobile-use"]);
+  } catch {
+    return false;
   }
+}
+
+async function assertSafeOutDir(outDir, target, extraProtectedPaths = []) {
+  const canonicalRoot = await resolveCanonicalPath(root);
+  const canonicalPluginRoot = await resolveCanonicalPath(pluginRoot);
+  const canonicalOutDir = await resolveCanonicalPath(outDir);
+
+  if (isSameOrAncestor(canonicalOutDir, canonicalRoot)) {
+    throw new Error(`Refusing to write plugin output to repository root or ancestor: ${canonicalOutDir}.`);
+  }
+  if (pathsOverlap(canonicalOutDir, canonicalPluginRoot)) {
+    if (target === "android-studio") {
+      throw new Error(`Refusing to write android-studio output into tracked plugin directory: ${canonicalOutDir}.`);
+    }
+    throw new Error(
+      `Refusing to write awesome-copilot output into tracked plugin directory: ${canonicalOutDir}. Omit --out-dir to update plugins\\mobile-use in place.`,
+    );
+  }
+
+  const protectedPaths = [
+    ...protectedRepoDirectories.map((entry) => path.join(canonicalRoot, entry)),
+    ...extraProtectedPaths,
+  ];
+  for (const protectedPath of protectedPaths) {
+    const canonicalProtected = await resolveCanonicalPath(protectedPath);
+    if (pathsOverlap(canonicalOutDir, canonicalProtected)) {
+      throw new Error(`Refusing to write ${target} output to protected build input path: ${canonicalOutDir}.`);
+    }
+  }
+
+  try {
+    const existingStats = await stat(canonicalOutDir);
+    if (!existingStats.isDirectory()) {
+      throw new Error(`Refusing to write ${target} output to non-directory path: ${canonicalOutDir}.`);
+    }
+    const ownedDist = await isStrictlyInsideOwnedDist(canonicalOutDir, canonicalRoot);
+    if (!ownedDist && !(await isOwnedPluginOutputDirectory(canonicalOutDir))) {
+      throw new Error(
+        `Refusing to clean existing non-empty directory that is not an owned mobile-use build output: ${canonicalOutDir}.`,
+      );
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+
+  return canonicalOutDir;
 }
 
 const normalizeLf = (text) => text.replace(/\r\n/g, "\n");
@@ -303,10 +435,13 @@ async function bundleServer(entryPoint, outFilePath, target, packageInfo) {
     }
   }
 
+  const inputPaths = Object.keys(result.metafile.inputs).map((input) => path.resolve(root, input));
+
   return {
     bundleText: normalizeLf(result.outputFiles[0].text),
     notices: normalizeLf(notices),
     dependencies,
+    inputPaths,
   };
 }
 
@@ -321,6 +456,7 @@ async function runAwesomeCopilotTarget({ packageInfo, manifest, mcp, outDir, che
     path.join("skills", "mobile-use", "references", "screen-recording.md"),
     path.join("skills", "mobile-use", "references", "ios-setup.md"),
   ];
+  const requiredAuthoredPaths = requiredAuthored.map((relative) => path.join(pluginRoot, relative));
   for (const relative of requiredAuthored) {
     if (!existsSync(path.join(pluginRoot, relative))) {
       throw new Error(`Plugin artifact is incomplete: ${relative}.`);
@@ -333,10 +469,17 @@ async function runAwesomeCopilotTarget({ packageInfo, manifest, mcp, outDir, che
     path.join("plugins", "mobile-use", "skills", "mobile-use", "SKILL.md"),
   );
 
-  const destination = outDir ?? pluginRoot;
-  if (outDir !== null) assertSafeOutDir(destination, "awesome-copilot");
+  const staticInputs = [
+    ...requiredAuthoredPaths,
+    path.join(root, "LICENSE"),
+    path.join(root, "THIRD_PARTY_NOTICES"),
+    path.join(root, "package.json"),
+  ];
+  const destination = outDir !== null
+    ? await assertSafeOutDir(outDir, "awesome-copilot", staticInputs)
+    : pluginRoot;
 
-  const { bundleText, notices, dependencies } = await bundleServer(
+  const { bundleText, notices, dependencies, inputPaths } = await bundleServer(
     path.join(root, "src", "index.ts"),
     path.join(destination, "server", "index.mjs"),
     "awesome-copilot",
@@ -378,7 +521,7 @@ async function runAwesomeCopilotTarget({ packageInfo, manifest, mcp, outDir, che
     return;
   }
 
-  if (path.relative(destination, pluginRoot) === "") {
+  if (outDir === null) {
     await rm(path.join(pluginRoot, "server"), { recursive: true, force: true });
     await rm(path.join(pluginRoot, "licenses"), { recursive: true, force: true });
     await mkdir(path.join(pluginRoot, "server"), { recursive: true });
@@ -389,13 +532,14 @@ async function runAwesomeCopilotTarget({ packageInfo, manifest, mcp, outDir, che
     return;
   }
 
-  await resetDirectory(destination);
-  await mkdir(path.join(destination, "assets"), { recursive: true });
-  await mkdir(path.join(destination, "server"), { recursive: true });
-  await mkdir(path.join(destination, "skills", "mobile-use", "references"), { recursive: true });
+  const verifiedDestination = await assertSafeOutDir(destination, "awesome-copilot", [...staticInputs, ...inputPaths]);
+  await resetDirectory(verifiedDestination);
+  await mkdir(path.join(verifiedDestination, "assets"), { recursive: true });
+  await mkdir(path.join(verifiedDestination, "server"), { recursive: true });
+  await mkdir(path.join(verifiedDestination, "skills", "mobile-use", "references"), { recursive: true });
   for (const relative of requiredAuthored) {
     const sourcePath = path.join(pluginRoot, relative);
-    const targetPath = path.join(destination, relative);
+    const targetPath = path.join(verifiedDestination, relative);
     if (relative.endsWith(".png")) {
       await writeFile(targetPath, await readFile(sourcePath));
     } else {
@@ -403,9 +547,9 @@ async function runAwesomeCopilotTarget({ packageInfo, manifest, mcp, outDir, che
     }
   }
   for (const [relative, contents] of generated) {
-    await writeFile(path.join(destination, relative), contents);
+    await writeFile(path.join(verifiedDestination, relative), contents);
   }
-  console.log(`Built ${path.relative(root, destination) || destination} (${dependencies.size} bundled dependencies).`);
+  console.log(`Built ${path.relative(root, verifiedDestination) || verifiedDestination} (${dependencies.size} bundled dependencies).`);
 }
 
 async function verifyAndroidStudioArtifact(outDir, packageInfo) {
@@ -499,14 +643,21 @@ async function runAndroidStudioTarget({ packageInfo, manifest, mcp, outDir, chec
   const licenseText = normalizeLf(await readFile(path.join(root, "LICENSE"), "utf8"));
   const logoBytes = await readFile(path.join(pluginRoot, "assets", "mobile-use.png"));
 
-  const buildInto = async (destination) => {
+  const staticInputs = [
+    ...requiredSources,
+    path.join(root, "LICENSE"),
+    path.join(root, "THIRD_PARTY_NOTICES"),
+    path.join(root, "package.json"),
+  ];
+
+  const buildInto = async (destination, validateDestination) => {
     const manifestText = `${JSON.stringify(androidManifest, null, 2)}\n`;
     assertForbiddenAbsent(androidSkill, androidForbiddenCopyPatterns, "skills/mobile-use/SKILL.md");
     assertForbiddenAbsent(screenRecordingRef, androidForbiddenCopyPatterns, "skills/mobile-use/references/screen-recording.md");
     assertForbiddenAbsent(manifestText, androidForbiddenCopyPatterns, "plugin.json");
     assertForbiddenAbsent(mcpText, androidForbiddenCopyPatterns, "mcp.json");
 
-    const { bundleText, notices, dependencies } = await bundleServer(
+    const { bundleText, notices, dependencies, inputPaths } = await bundleServer(
       path.join(root, "src", "index-android.ts"),
       path.join(destination, "server", "index.mjs"),
       "android-studio",
@@ -515,31 +666,35 @@ async function runAndroidStudioTarget({ packageInfo, manifest, mcp, outDir, chec
     assertForbiddenAbsent(notices, androidForbiddenCopyPatterns, "THIRD_PARTY_NOTICES");
     assertForbiddenAbsent(bundleText, androidForbiddenBundlePatterns, "server/index.mjs");
 
-    await resetDirectory(destination);
-    await mkdir(path.join(destination, "assets"), { recursive: true });
-    await mkdir(path.join(destination, "server"), { recursive: true });
-    await mkdir(path.join(destination, "skills", "mobile-use", "references"), { recursive: true });
+    const verifiedDestination = validateDestination
+      ? await assertSafeOutDir(destination, "android-studio", [...staticInputs, ...inputPaths])
+      : destination;
 
-    await writeFile(path.join(destination, "plugin.json"), manifestText);
-    await writeFile(path.join(destination, "mcp.json"), mcpText);
-    await writeFile(path.join(destination, "assets", "mobile-use.png"), logoBytes);
-    await writeFile(path.join(destination, "LICENSE"), licenseText);
-    await writeFile(path.join(destination, "THIRD_PARTY_NOTICES"), notices);
-    await writeFile(path.join(destination, "server", "index.mjs"), bundleText);
-    await writeFile(path.join(destination, "skills", "mobile-use", "SKILL.md"), androidSkill);
+    await resetDirectory(verifiedDestination);
+    await mkdir(path.join(verifiedDestination, "assets"), { recursive: true });
+    await mkdir(path.join(verifiedDestination, "server"), { recursive: true });
+    await mkdir(path.join(verifiedDestination, "skills", "mobile-use", "references"), { recursive: true });
+
+    await writeFile(path.join(verifiedDestination, "plugin.json"), manifestText);
+    await writeFile(path.join(verifiedDestination, "mcp.json"), mcpText);
+    await writeFile(path.join(verifiedDestination, "assets", "mobile-use.png"), logoBytes);
+    await writeFile(path.join(verifiedDestination, "LICENSE"), licenseText);
+    await writeFile(path.join(verifiedDestination, "THIRD_PARTY_NOTICES"), notices);
+    await writeFile(path.join(verifiedDestination, "server", "index.mjs"), bundleText);
+    await writeFile(path.join(verifiedDestination, "skills", "mobile-use", "SKILL.md"), androidSkill);
     await writeFile(
-      path.join(destination, "skills", "mobile-use", "references", "screen-recording.md"),
+      path.join(verifiedDestination, "skills", "mobile-use", "references", "screen-recording.md"),
       screenRecordingRef,
     );
 
-    await verifyAndroidStudioArtifact(destination, packageInfo);
+    await verifyAndroidStudioArtifact(verifiedDestination, packageInfo);
     return dependencies;
   };
 
   if (check) {
     const tempDir = await mkdtemp(path.join(tmpdir(), "mobile-use-android-check-"));
     try {
-      const dependencies = await buildInto(tempDir);
+      const dependencies = await buildInto(tempDir, false);
       console.log(`Verified android-studio target (${dependencies.size} bundled dependencies).`);
     } finally {
       await rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -547,9 +702,8 @@ async function runAndroidStudioTarget({ packageInfo, manifest, mcp, outDir, chec
     return;
   }
 
-  const destination = outDir ?? defaultAndroidOutDir;
-  assertSafeOutDir(destination, "android-studio");
-  const dependencies = await buildInto(destination);
+  const destination = await assertSafeOutDir(outDir ?? defaultAndroidOutDir, "android-studio", staticInputs);
+  const dependencies = await buildInto(destination, true);
   console.log(`Built ${path.relative(root, destination) || destination} (${dependencies.size} bundled dependencies).`);
 }
 

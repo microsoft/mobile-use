@@ -753,4 +753,44 @@ test("build-plugin.mjs enforces CLI validation and Android-only isolation gates"
   assert.ok((await stat(path.join(fixture, "dist", "mobile-use-android", "server", "index.mjs"))).isFile());
   assert.ok((await stat(path.join(fixture, "plugins", "mobile-use", "server", "index.mjs"))).isFile());
   runBuild(["--check"]);
+
+  // Output directory safety: reject source trees, symlink/junction aliases, and unowned non-empty directories
+  const pluginAlias = path.join(fixture, "plugin-alias");
+  const srcAlias = path.join(fixture, "src-alias");
+  const unrelatedDir = path.join(fixture, "unrelated-dir");
+  const keepFile = path.join(unrelatedDir, "keep.txt");
+  await symlink(path.join(fixture, "plugins", "mobile-use"), pluginAlias, "junction");
+  await symlink(path.join(fixture, "src"), srcAlias, "junction");
+  await mkdir(unrelatedDir);
+  await writeFile(keepFile, "do not delete\n");
+
+  const trackedManifestBefore = await readFile(path.join(fixture, "plugins", "mobile-use", "plugin.json"), "utf8");
+  const trackedSkillBefore = await readFile(path.join(fixture, "plugins", "mobile-use", "skills", "mobile-use", "SKILL.md"), "utf8");
+  const trackedIosRefBefore = await readFile(path.join(fixture, "plugins", "mobile-use", "skills", "mobile-use", "references", "ios-setup.md"), "utf8");
+
+  runBuild(["--target", "android-studio", "--out-dir", path.join(fixture, "src")], /Refusing to write android-studio output to protected build input path/);
+  runBuild(["--target", "awesome-copilot", "--out-dir", path.join(fixture, "src")], /Refusing to write awesome-copilot output to protected build input path/);
+  runBuild(["--target", "android-studio", "--out-dir", srcAlias], /Refusing to write android-studio output to protected build input path/);
+  runBuild(["--target", "android-studio", "--out-dir", pluginAlias], /Refusing to write android-studio output into tracked plugin directory/);
+  runBuild(["--target", "android-studio", "--out-dir", path.join(pluginAlias, "nested")], /Refusing to write android-studio output into tracked plugin directory/);
+  runBuild(["--target", "awesome-copilot", "--out-dir", pluginAlias], /Refusing to write awesome-copilot output into tracked plugin directory/);
+  runBuild(["--target", "awesome-copilot", "--out-dir", path.join(pluginAlias, "nested")], /Refusing to write awesome-copilot output into tracked plugin directory/);
+  runBuild(["--target", "android-studio", "--out-dir", unrelatedDir], /Refusing to clean existing non-empty directory that is not an owned mobile-use build output/);
+  runBuild(["--target", "awesome-copilot", "--out-dir", unrelatedDir], /Refusing to clean existing non-empty directory that is not an owned mobile-use build output/);
+
+  assert.equal(await readFile(androidEntryPath, "utf8"), originalAndroidEntry);
+  assert.equal(await readFile(androidSkillPath, "utf8"), originalAndroidSkill);
+  assert.equal(await readFile(path.join(fixture, "plugins", "mobile-use", "plugin.json"), "utf8"), trackedManifestBefore);
+  assert.equal(await readFile(path.join(fixture, "plugins", "mobile-use", "skills", "mobile-use", "SKILL.md"), "utf8"), trackedSkillBefore);
+  assert.equal(await readFile(path.join(fixture, "plugins", "mobile-use", "skills", "mobile-use", "references", "ios-setup.md"), "utf8"), trackedIosRefBefore);
+  assert.equal(await readFile(keepFile, "utf8"), "do not delete\n");
+
+  // Rebuilding into an existing owned build output directory succeeds for both targets
+  const customAwesomeOut = path.join(fixture, "custom-awesome-out");
+  runBuild(["--target", "android-studio", "--out-dir", customOut]);
+  runBuild(["--target", "android-studio", "--out-dir", customOut]);
+  assert.ok((await stat(path.join(customOut, "server", "index.mjs"))).isFile());
+  runBuild(["--target", "awesome-copilot", "--out-dir", customAwesomeOut]);
+  runBuild(["--target", "awesome-copilot", "--out-dir", customAwesomeOut]);
+  assert.ok((await stat(path.join(customAwesomeOut, "skills", "mobile-use", "references", "ios-setup.md"))).isFile());
 });
