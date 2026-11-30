@@ -45196,6 +45196,38 @@ function checkCancelled(signal) {
   }
 }
 
+// src/stdio-server.ts
+function runStdioServer(createService, createServer4) {
+  try {
+    const service = createService();
+    const handle = serveStdio(() => createServer4(service), {
+      onerror: () => process.stderr.write("mobile-use: MCP protocol/transport error.\n")
+    });
+    const stop = () => Promise.resolve(service.stop()).catch(() => {
+      process.stderr.write("mobile-use: device session/runtime cleanup failed; check the owned resources on the device.\n");
+      process.exitCode = 1;
+    });
+    const shutdown = () => {
+      void stop().then(() => handle.close()).catch(() => {
+        process.stderr.write("mobile-use: MCP shutdown failed.\n");
+        process.exitCode = 1;
+      });
+    };
+    process.stdin.once("end", () => {
+      void stop();
+    });
+    process.stdin.once("close", () => {
+      void stop();
+    });
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
+  } catch (error62) {
+    process.stderr.write(`mobile-use: MCP server initialization failed (${publicError(error62).code}).
+`);
+    process.exitCode = 1;
+  }
+}
+
 // src/adb.ts
 import { execFile } from "node:child_process";
 import { accessSync, constants, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -57910,43 +57942,7 @@ var multiPlatformPromptPack = {
 };
 
 // package.json
-var package_default = {
-  name: "@microsoft/mobile-use",
-  version: "0.1.0",
-  private: true,
-  description: "A local Copilot plugin for observing and controlling selected real Android devices.",
-  type: "module",
-  license: "MIT",
-  engines: {
-    node: ">=22.2.0"
-  },
-  scripts: {
-    typecheck: "tsc --noEmit",
-    "build:tests": "tsc",
-    test: "npm run build:tests && node --test .test-build\\test\\*.test.js",
-    "build:plugin": "node scripts\\build-plugin.mjs",
-    "build:marketplace": "node scripts\\build-plugin.mjs",
-    "check:plugin": "node scripts\\build-plugin.mjs --check",
-    "build:gestures": "node scripts\\build-gestures.mjs",
-    "build:text": "node scripts\\build-text.mjs",
-    "test:plugin": "node --test test\\plugin.test.mjs",
-    "test:gestures": "node --test test\\gesture-helper.test.mjs",
-    "test:text": "node --test test\\text-helper.test.mjs",
-    check: "npm run typecheck && npm test && npm run check:plugin && npm run test:plugin"
-  },
-  dependencies: {
-    "@modelcontextprotocol/server": "2.3.1",
-    "fast-xml-parser": "5.12.0",
-    plist: "5.0.0",
-    zod: "4.6.7"
-  },
-  devDependencies: {
-    "@modelcontextprotocol/client": "2.3.1",
-    "@types/node": "22.20.5",
-    esbuild: "0.28.2",
-    typescript: "7.0.2"
-  }
-};
+var package_default = { version: "0.1.0" };
 
 // src/tools-common.ts
 var SERVER_NAME = "mobile-use";
@@ -58201,34 +58197,10 @@ function createMobileUseServer(service) {
 }
 
 // src/index.ts
-try {
-  const service = createMobileService();
-  const handle = serveStdio(() => createMobileUseServer(service), {
-    onerror: () => process.stderr.write("mobile-use: MCP protocol/transport error.\n")
-  });
-  const stop = () => Promise.resolve(service.stop()).catch(() => {
-    process.stderr.write("mobile-use: device session/runtime cleanup failed; check the owned resources on the device.\n");
-    process.exitCode = 1;
-  });
-  const shutdown = () => {
-    void stop().then(() => handle.close()).catch(() => {
-      process.stderr.write("mobile-use: MCP shutdown failed.\n");
-      process.exitCode = 1;
-    });
-  };
-  process.stdin.once("end", () => {
-    void stop();
-  });
-  process.stdin.once("close", () => {
-    void stop();
-  });
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
-} catch (error62) {
-  process.stderr.write(`mobile-use: MCP server initialization failed (${publicError(error62).code}).
-`);
-  process.exitCode = 1;
-}
+runStdioServer(
+  () => createMobileService(),
+  (service) => createMobileUseServer(service)
+);
 /*! Bundled license information:
 
 @modelcontextprotocol/server/dist/src-Cqbh3MYc.mjs:

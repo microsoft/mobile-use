@@ -6,12 +6,32 @@ on:
     paths:
       - "plugins/mobile-use/**"
       - "scripts/build-plugin.mjs"
+      - "src/index-android.ts"
+      - "src/stdio-server.ts"
+      - "src/tools-android.ts"
+      - "src/tools-common.ts"
+      - "src/prompts/android/**"
+      - "package.json"
+      - "package-lock.json"
+      - "THIRD_PARTY_NOTICES"
+      - "third_party/**"
       - "test/plugin.test.mjs"
+      - ".github/workflows/plugin-release.yml"
   pull_request:
     paths:
       - "plugins/mobile-use/**"
       - "scripts/build-plugin.mjs"
+      - "src/index-android.ts"
+      - "src/stdio-server.ts"
+      - "src/tools-android.ts"
+      - "src/tools-common.ts"
+      - "src/prompts/android/**"
+      - "package.json"
+      - "package-lock.json"
+      - "THIRD_PARTY_NOTICES"
+      - "third_party/**"
       - "test/plugin.test.mjs"
+      - ".github/workflows/plugin-release.yml"
   workflow_dispatch:
 
 permissions:
@@ -36,7 +56,9 @@ jobs:
           cache: npm
       - name: Restore locked dependencies without install scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Verify the checked-in plugin matches the build
+      - name: Verify plugin build targets (awesome-copilot and android-studio)
         run: npm run check:plugin
+      - name: Build Android-only plugin artifact
+        run: npm run build:plugin:android
       - name: Verify copied-artifact behavior
         run: npm run test:plugin

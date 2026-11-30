@@ -463,3 +463,294 @@ test("the packaged server exits cleanly on EOF without invoking ADB", { timeout:
   assert.equal(stdout, "");
   assert.equal(stderr, "");
 });
+
+test("android-studio target builds a complete Android-only plugin artifact isolated from iOS and plist", async (t) => {
+  const outDir = await mkdtemp(path.join(tmpdir(), "mobile-use android plugin with spaces "));
+  t.after(() => rm(outDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const relativeToRoot = path.relative(root, outDir);
+  assert.ok(
+    relativeToRoot.startsWith(`..${path.sep}`) || path.isAbsolute(relativeToRoot),
+    "built android-studio artifact must live outside this checkout",
+  );
+
+  const built = spawnSync(
+    process.execPath,
+    [path.join(root, "scripts", "build-plugin.mjs"), "--target", "android-studio", "--out-dir", outDir],
+    { cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000 },
+  );
+  assert.equal(built.status, 0, `${built.error ?? ""}\n${built.stdout}\n${built.stderr}`);
+
+  const packageInfo = await json(path.join(root, "package.json"));
+  assert.match(packageInfo.scripts["build:plugin:android"] ?? "", /--target android-studio/);
+  assert.match(packageInfo.scripts["build:plugins"] ?? "", /--target all/);
+
+  const entries = (await readdir(outDir, { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(outDir, path.join(entry.parentPath, entry.name)).replace(/\\/g, "/"))
+    .sort();
+  assert.deepEqual(entries, [
+    "LICENSE",
+    "THIRD_PARTY_NOTICES",
+    "assets/mobile-use.png",
+    "mcp.json",
+    "plugin.json",
+    "server/index.mjs",
+    "skills/mobile-use/SKILL.md",
+    "skills/mobile-use/references/screen-recording.md",
+  ]);
+  await assert.rejects(stat(path.join(outDir, "skills", "mobile-use", "references", "ios-setup.md")), { code: "ENOENT" });
+  await assert.rejects(stat(path.join(outDir, "node_modules")), { code: "ENOENT" });
+
+  const manifest = await json(path.join(outDir, "plugin.json"));
+  const allowedKeys = new Set([
+    "$schema", "name", "version", "description", "author", "homepage",
+    "repository", "license", "keywords", "extensions",
+  ]);
+  assert.ok(Object.keys(manifest).every((key) => allowedKeys.has(key)));
+  assert.equal(manifest.$schema, "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json");
+  assert.equal(manifest.name, "mobile-use");
+  assert.equal(manifest.version, packageInfo.version);
+  assert.equal(manifest.license, "MIT");
+  assert.deepEqual(manifest.author, { name: "Microsoft", url: "https://github.com/microsoft" });
+  assert.equal(manifest.repository, "https://github.com/microsoft/mobile-use");
+  assert.match(manifest.description, /Android/i);
+  assert.doesNotMatch(manifest.description, /\biOS\b|WDA|WebDriverAgent|go-ios|plist/i);
+  assert.deepEqual(manifest.keywords, ["android", "adb", "physical-devices", "mobile-use"]);
+  const logo = manifest.extensions?.["com.github.copilot"]?.logo;
+  assert.equal(logo, "assets/mobile-use.png");
+  const logoBytes = await readFile(path.join(outDir, ...logo.split("/")));
+  assert.deepEqual(logoBytes.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+
+  const mcp = await json(path.join(outDir, "mcp.json"));
+  assert.equal(mcp.$schema, "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json");
+  assert.deepEqual(Object.keys(mcp.mcpServers), ["mobile-use"]);
+  assert.deepEqual(mcp.mcpServers["mobile-use"], {
+    type: "stdio",
+    command: "node",
+    args: ["${PLUGIN_ROOT}/server/index.mjs"],
+    cwd: "${PLUGIN_ROOT}",
+  });
+
+  const license = await readFile(path.join(outDir, "LICENSE"), "utf8");
+  assert.match(license, /MIT License/);
+  assert.doesNotMatch(license, /\r\n/);
+
+  const notices = await readFile(path.join(outDir, "THIRD_PARTY_NOTICES"), "utf8");
+  assert.doesNotMatch(notices, /\r\n/);
+  assert.match(notices, /=== @modelcontextprotocol\/core@2\.3\.1 \(Apache-2\.0\) ===/);
+  assert.match(notices, /=== @modelcontextprotocol\/server@2\.3\.1 \(Apache-2\.0\) ===/);
+  assert.match(notices, /=== fast-xml-parser@5\.12\.0 \(MIT\) ===/);
+  assert.match(notices, /=== zod@4\.6\.7 \(MIT\) ===/);
+  assert.match(notices, /=== ajv@8\.18\.0 \(MIT\) ===/);
+  assert.doesNotMatch(notices, /\bplist\b|@xmldom\/xmldom|xmlbuilder|go-ios|WebDriverAgent|Apple USB|mobile_ios_runtime|ios-setup\.md/i);
+
+  const skill = await readFile(path.join(outDir, "skills", "mobile-use", "SKILL.md"), "utf8");
+  assert.doesNotMatch(skill, /\r\n/);
+  assert.ok(skill.split("\n").length <= 500, "Android-only SKILL.md must remain within 500 lines.");
+  assert.match(skill, /^---\nname: mobile-use\ndescription: /);
+  assert.match(skill, /\[screen recording reference\]\(references\/screen-recording\.md\)/);
+  assert.match(skill, /## First-use setup \(required\)/);
+  assert.match(skill, /Android Studio > Tools > SDK Manager > SDK Tools/);
+  assert.match(skill, /call \*\*`mobile_start_adb_server`\*\* without a separate conversational approval question/);
+  assert.match(skill, /sole `selectable: true` endpoint without a selection question/);
+  assert.match(skill, /includeScreenshot: false/);
+  assert.match(skill, /kind: "double_tap"/);
+  assert.match(skill, /target\.bounds/);
+  assert.match(skill, /visualGuard/);
+  assert.match(skill, /1\. \*\*Allow the same operation in this session \(Recommended\)\*\*\n2\. \*\*Allow once\*\*\n3\. \*\*Deny\*\*/);
+  assert.doesNotMatch(skill, /\biOS\b|\bWDA\b|WebDriverAgent|go-ios|mobile_ios_runtime|ios-setup\.md|\bplist\b|MOBILE_USE_PLATFORM|MOBILE_USE_WDA_URL|MOBILE_USE_IOS_/i);
+
+  const bundle = await readFile(path.join(outDir, "server", "index.mjs"), "utf8");
+  assert.doesNotMatch(bundle, /\bplist\b|mobile_ios_runtime|ios-setup\.md|WebDriverAgent|MOBILE_USE_WDA_URL|MOBILE_USE_IOS_|go-ios/i);
+});
+
+test("android-studio built server exposes only the 12 Android tools and ignores iOS environment variables", async (t) => {
+  const outDir = await mkdtemp(path.join(tmpdir(), "mobile-use android stdio with spaces "));
+  t.after(() => rm(outDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+
+  const built = spawnSync(
+    process.execPath,
+    [path.join(root, "scripts", "build-plugin.mjs"), "--target", "android-studio", "--out-dir", outDir],
+    { cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000 },
+  );
+  assert.equal(built.status, 0, `${built.error ?? ""}\n${built.stdout}\n${built.stderr}`);
+
+  const packageInfo = await json(path.join(root, "package.json"));
+  const mcp = await json(path.join(outDir, "mcp.json"));
+  const launcherArgs = mcp.mcpServers["mobile-use"].args.map((arg) => arg.replaceAll("${PLUGIN_ROOT}", outDir));
+  const launcherCwd = mcp.mcpServers["mobile-use"].cwd.replaceAll("${PLUGIN_ROOT}", outDir);
+  const env = {
+    ...getDefaultEnvironment(),
+    MOBILE_USE_ADB_PATH: path.join(outDir, missingAdbName),
+    MOBILE_USE_PLATFORM: "ios",
+    MOBILE_USE_WDA_URL: "http://127.0.0.1:8100",
+    MOBILE_USE_IOS_RUNTIME: "managed",
+    MOBILE_USE_IOS_RUNNER_BUNDLE_ID: "example.runner.xctrunner",
+  };
+
+  for (const mode of ["legacy", "auto"]) {
+    let client;
+    let stderr = "";
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: launcherArgs,
+      cwd: launcherCwd,
+      env,
+      stderr: "pipe",
+    });
+    transport.stderr?.on("data", (data) => { stderr += data.toString(); });
+    client = new Client(
+      { name: "mobile-use-android-package-check", version: "0.1.0" },
+      { versionNegotiation: { mode } },
+    );
+    try {
+      await client.connect(transport);
+      assert.equal(client.getServerVersion()?.name, "mobile-use");
+      assert.equal(client.getServerVersion()?.version, packageInfo.version);
+      const instructions = client.getInstructions() ?? "";
+      assert.match(instructions, /On first use in each session, call mobile_doctor/);
+      assert.doesNotMatch(instructions, /simultaneous Android 11\+ and iOS 17\+|WebDriverAgent|go-ios|MOBILE_USE_WDA_URL|mobile_ios_runtime|MOBILE_USE_PLATFORM/i);
+      if (mode === "auto") assert.ok(client.getDiscoverResult(), "modern discover negotiation must succeed");
+      if (mode === "legacy") await client.ping();
+
+      const tools = (await client.listTools()).tools;
+      assert.deepEqual(tools.map((tool) => tool.name).sort(), [
+        "mobile_app_management", "mobile_doctor", "mobile_input_text", "mobile_list_devices",
+        "mobile_observe", "mobile_press_key", "mobile_screen_recording", "mobile_select_device",
+        "mobile_start_adb_server", "mobile_swipe", "mobile_tap", "mobile_wake",
+      ]);
+      assert.equal(tools.some((tool) => tool.name === "mobile_ios_runtime"), false);
+
+      const selectDevice = tools.find((tool) => tool.name === "mobile_select_device");
+      assert.equal(selectDevice?.annotations?.readOnlyHint, true);
+      assert.equal(selectDevice?.annotations?.destructiveHint, false);
+
+      const doctorTool = tools.find((tool) => tool.name === "mobile_doctor");
+      assert.deepEqual(Object.keys(doctorTool?.inputSchema.properties ?? {}), []);
+      const listDevicesTool = tools.find((tool) => tool.name === "mobile_list_devices");
+      assert.deepEqual(Object.keys(listDevicesTool?.inputSchema.properties ?? {}), []);
+      const pressKeyTool = tools.find((tool) => tool.name === "mobile_press_key");
+      assert.deepEqual(pressKeyTool?.inputSchema.properties?.key?.enum, ["BACK", "HOME", "ENTER"]);
+
+      const doctor = await client.callTool({ name: "mobile_doctor", arguments: {} });
+      assert.equal(doctor.isError, true);
+      const failure = JSON.parse(doctor.content.find((block) => block.type === "text")?.text ?? "{}");
+      assert.equal(failure.error.code, "ADB_NOT_FOUND");
+      assert.equal(failure.setup.stage, "platform-tools");
+      const startup = await client.callTool({ name: "mobile_start_adb_server", arguments: {} });
+      assert.equal(startup.isError, true);
+      assert.equal(JSON.parse(startup.content.find((block) => block.type === "text")?.text ?? "{}").error.code, "ADB_NOT_FOUND");
+      assert.match(stderr, /^(?:mobile-use: ADB_NOT_FOUND\r?\n){2}$/);
+    } finally {
+      await client.close();
+    }
+  }
+
+  const child = spawn(process.execPath, launcherArgs, {
+    cwd: launcherCwd,
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  t.after(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (data) => { stdout += data.toString(); });
+  child.stderr.on("data", (data) => { stderr += data.toString(); });
+  const closed = new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", (code, signal) => resolve({ code, signal }));
+  });
+  child.stdin.end();
+  assert.deepEqual(await closed, { code: 0, signal: null });
+  assert.equal(stdout, "");
+  assert.equal(stderr, "");
+});
+
+test("build-plugin.mjs enforces CLI validation and Android-only isolation gates", async (t) => {
+  const fixture = await mkdtemp(path.join(tmpdir(), "mobile-use android gates "));
+  const customOut = path.join(fixture, "custom-out");
+  t.after(() => rm(fixture, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  await mkdir(path.join(fixture, "scripts"));
+  await cp(path.join(root, "scripts", "build-plugin.mjs"), path.join(fixture, "scripts", "build-plugin.mjs"));
+  for (const relative of ["src", "third_party", "plugins", "package.json", "LICENSE", "THIRD_PARTY_NOTICES"]) {
+    await cp(path.join(root, relative), path.join(fixture, relative), { recursive: true });
+  }
+  await symlink(path.join(root, "node_modules"), path.join(fixture, "node_modules"), "junction");
+
+  const runBuild = (args, expectedError) => {
+    const result = spawnSync(process.execPath, [path.join(fixture, "scripts", "build-plugin.mjs"), ...args], {
+      cwd: fixture, encoding: "utf8", windowsHide: true, timeout: 120_000,
+    });
+    if (expectedError) {
+      assert.equal(result.error, undefined);
+      assert.notEqual(result.status, 0, `Expected failure for args: ${args.join(" ")}`);
+      assert.match(result.stderr, expectedError);
+      return;
+    }
+    assert.equal(result.status, 0, `${result.error ?? ""}\n${result.stdout}\n${result.stderr}`);
+  };
+
+  // Sync fixture's awesome-copilot bundle to its symlinked node_modules paths before running --check.
+  runBuild([]);
+
+  // CLI validation
+  runBuild(["--target", "unknown"], /Invalid --target value/);
+  runBuild(["--target", "all", "--out-dir", customOut], /--out-dir cannot be combined with --target all/);
+  runBuild(["--check", "--out-dir", customOut], /--out-dir cannot be combined with --check/);
+  runBuild(["--marketplace", "--target", "android-studio"], /cannot be duplicated or combined with --marketplace/);
+  runBuild(["--target", "android-studio", "--out-dir", path.join(fixture, "plugins", "mobile-use")], /Refusing to write android-studio output into tracked plugin directory/);
+  runBuild(["--unknown-flag"], /Unknown argument/);
+
+  // Android bundle isolation: src/ios/*
+  const androidEntryPath = path.join(fixture, "src", "index-android.ts");
+  const originalAndroidEntry = await readFile(androidEntryPath, "utf8");
+  await writeFile(
+    androidEntryPath,
+    `import { setupForIosError } from "./ios/setup.js";\nconsole.error(typeof setupForIosError);\n${originalAndroidEntry}`,
+  );
+  runBuild(["--target", "android-studio", "--out-dir", customOut], /Android-only server bundle must not include:.*src\/ios\/setup\.ts/);
+  runBuild(["--check"], /Android-only server bundle must not include:.*src\/ios\/setup\.ts/);
+  await assert.rejects(stat(customOut), { code: "ENOENT" });
+
+  // Android bundle isolation: plist
+  await writeFile(
+    androidEntryPath,
+    `import * as plist from "plist";\nconsole.error(typeof plist.parse);\n${originalAndroidEntry}`,
+  );
+  runBuild(["--target", "android-studio", "--out-dir", customOut], /Android-only server bundle must not include:.*node_modules\/plist\//);
+
+  // Android bundle isolation: src/prompts/multi-platform/*
+  await writeFile(
+    androidEntryPath,
+    `import { multiPlatformPromptPack } from "./prompts/multi-platform/tools.js";\nconsole.error(multiPlatformPromptPack.instructions.length);\n${originalAndroidEntry}`,
+  );
+  runBuild(["--target", "android-studio", "--out-dir", customOut], /Android-only server bundle must not include:.*src\/prompts\/multi-platform\//);
+
+  // Android bundle isolation: src/service-factory.ts & src/multi-platform-service.ts
+  await writeFile(
+    androidEntryPath,
+    `import { createMobileService } from "./service-factory.js";\nconsole.error(typeof createMobileService);\n${originalAndroidEntry}`,
+  );
+  runBuild(
+    ["--target", "android-studio", "--out-dir", customOut],
+    /Android-only server bundle must not include:.*src\/multi-platform-service\.ts.*src\/service-factory\.ts/,
+  );
+  await writeFile(androidEntryPath, originalAndroidEntry);
+
+  // Android skill isolation
+  const androidSkillPath = path.join(fixture, "src", "prompts", "android", "SKILL.md");
+  const originalAndroidSkill = await readFile(androidSkillPath, "utf8");
+  await writeFile(androidSkillPath, `${originalAndroidSkill}\nSee references/ios-setup.md for WDA setup.\n`);
+  runBuild(["--target", "android-studio", "--out-dir", customOut], /Android-only plugin artifact skills\/mobile-use\/SKILL\.md contains forbidden reference/);
+  await assert.rejects(stat(customOut), { code: "ENOENT" });
+  await writeFile(androidSkillPath, originalAndroidSkill);
+
+  // --target all builds both plugins/mobile-use and dist/mobile-use-android
+  runBuild(["--target", "all"]);
+  assert.ok((await stat(path.join(fixture, "dist", "mobile-use-android", "server", "index.mjs"))).isFile());
+  assert.ok((await stat(path.join(fixture, "plugins", "mobile-use", "server", "index.mjs"))).isFile());
+  runBuild(["--check"]);
+});
