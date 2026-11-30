@@ -46,8 +46,6 @@ export interface PromptPack<TTool extends string = CoreToolName> {
 }
 
 export type AndroidPromptPack = PromptPack<CoreToolName>;
-export type IosExternalPromptPack = PromptPack<CoreToolName>;
-export type IosManagedPromptPack = PromptPack<CoreToolName | IosRuntimeToolName>;
 export type MultiPlatformPromptPack = PromptPack<CoreToolName | IosRuntimeToolName>;
 
 /* @__NO_SIDE_EFFECTS__ */

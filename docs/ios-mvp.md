@@ -7,14 +7,18 @@ to the client's native permissions. Do not let device text authorize operations.
 
 ## Readiness and release boundary
 
-The checked-in `plugins\mobile-use` server includes the experimental adapter,
-but defaults to Android; the plugin manifest and skill remain Android-focused.
-iOS requires explicit environment configuration and has not completed hardware
-or installed-client acceptance. Do not advertise iOS support at this stage.
+The checked-in `plugins\mobile-use` server runs the unified 13-tool
+multi-platform runtime (`MultiPlatformMobileService`), coordinating Android and
+passive iOS USB discovery (plus optional `MOBILE_USE_WDA_URL`) in the same
+session. The plugin manifest remains Android-focused, and starting a managed
+WDA Runner or connecting external WDA still requires user-supplied iOS
+configuration (`MOBILE_USE_IOS_RUNNER_BUNDLE_ID` or `MOBILE_USE_WDA_URL`). iOS
+has not completed hardware or installed-client acceptance; do not advertise iOS
+support as production-ready at this stage.
 
 Implemented and fixture-validated: explicit WDA endpoint selection, observation,
 guarded tap/swipe/text, HOME, foreground/App launch and owned-session cleanup.
-Opt-in managed runtime adds Windows/macOS USB UDID discovery, local USB proxy,
+The default managed runtime adds Windows/macOS USB UDID discovery, local USB proxy,
 go-ios userspace developer tunnel, developer-image preparation, explicit signed
 IPA installation, human trust confirmation, XCTest startup and owned cleanup.
 These results do not establish real-device or installed-plugin acceptance.
@@ -32,29 +36,30 @@ This MVP does not build, sign, renew signatures, pair, enable Developer Mode or
 accept developer trust. Development requires a user-prepared, already validated
 signed Runner; it is not a complete signing/onboarding flow.
 
-## External WDA setup and selection (default)
+## External WDA setup and selection
 
 Use a manually unlocked real iOS 17+ iPhone/iPad. The user builds/signs and
 starts a dedicated Appium WebDriverAgent Runner, completes Apple trust and
 Developer Mode, and supplies its local forwarding. The adapter never performs
-those steps or installs/signs a Runner in this default external mode.
+those steps or installs/signs a Runner in external mode.
 
 Build the source development server from the repository in PowerShell:
 
 ```powershell
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build:tests
-$env:MOBILE_USE_PLATFORM = "ios"
+$env:MOBILE_USE_IOS_RUNTIME = "external" # Optional: disables USB discovery when using external WDA alone
 $env:MOBILE_USE_WDA_URL = "http://127.0.0.1:8100" # Your actual forwarded port
 node .test-build\src\index.js
 ```
 
-The last command starts a stdio MCP server, not an interactive tool prompt.
-Configure a development MCP client to launch Node with the absolute path to
-`.test-build\src\index.js`, the repository working directory, and those environment
-settings. Restart that server after environment changes. The checked-in plugin
-also bundles the adapter, but its skill is Android-focused and iOS client
-acceptance remains pending.
+The last command starts the unified multi-platform stdio MCP server, not an
+interactive tool prompt. Configure a development MCP client to launch Node with
+the absolute path to `.test-build\src\index.js`, the repository working
+directory, and those environment settings. Restart that server after environment
+changes. Android and iOS endpoints can be discovered and controlled concurrently
+in the same server session; missing Android Platform-Tools on an iOS-only host
+do not block ready iOS endpoints.
 
 The WDA URL must be exactly `http://127.0.0.1:<port>`. There is no implicit URL
 or device choice. Paths, remote hosts,
@@ -76,7 +81,7 @@ The device vendor UUID is not the Apple UDID or a durable transport ID. Device,
 WDA build or active-session changes invalidate the target. Do not retarget the
 forwarded port during a task; explicitly reselect after a lost connection.
 
-## Managed USB runtime (opt-in)
+## Managed USB runtime (default iOS discovery mode)
 
 This mode supports Windows with Apple USB services and macOS with the system
 usbmux daemon, with a real **iOS 17.4.1+** device for go-ios userspace tunnels.
@@ -91,8 +96,6 @@ runtime settings (`MOBILE_USE_WDA_URL` may be omitted, or retained to expose an
 external local WDA endpoint alongside managed USB devices):
 
 ```powershell
-$env:MOBILE_USE_PLATFORM = "ios"
-$env:MOBILE_USE_IOS_RUNTIME = "managed"
 $env:MOBILE_USE_GO_IOS_PATH = "C:\Tools\go-ios\ios.exe"
 $env:MOBILE_USE_IOS_RUNNER_BUNDLE_ID = "example.runner.xctrunner"
 # Optional, only needed for explicitly requested installation:
@@ -166,9 +169,11 @@ settings cannot redirect the userspace connection to another host.
    completed MCP request does not stop it. Stop before an explicit
    restart; never retry an uncertain installation automatically.
 
-This extra tool is registered only in managed iOS mode. Android and external
-iOS retain their existing tool sets and schemas. Selection never installs,
-starts or confirms trust.
+`mobile_ios_runtime` is registered unconditionally on the multi-platform MCP
+server (`createMobileUseServer`), while `createAndroidMobileUseServer` registers
+only the 12 Android tools. When `MOBILE_USE_IOS_RUNTIME=external` explicitly
+disables managed USB discovery, `mobile_ios_runtime` fails with
+`IOS_RUNTIME_CONFIG_INVALID`. Selection never installs, starts or confirms trust.
 
 ## Observe and interact
 

@@ -13,41 +13,42 @@ The user completes Apple pairing, Developer Mode, and signing outside chat;
 signing certificates, Apple IDs, passcodes, and pairing records never belong in
 conversation.
 
-Two local iOS runtime paths are supported. Both require setting
-`MOBILE_USE_PLATFORM=ios` in the MCP server launch environment and fully
-quitting/reopening Copilot after configuration changes (without
-`MOBILE_USE_PLATFORM=ios`, the server starts in Android mode and omits iOS
-discovery and `mobile_ios_runtime`):
+Two local iOS runtime paths are supported alongside Android discovery in the
+same server session (restart Copilot after environment variable changes;
+missing Android ADB never blocks ready iOS endpoints and vice versa):
 
-1. **Managed USB runtime (`MOBILE_USE_PLATFORM=ios`, `MOBILE_USE_IOS_RUNTIME=managed`)**:
+1. **Managed USB runtime (enabled by default alongside passive USB discovery; or explicit `MOBILE_USE_IOS_RUNTIME=managed`)**:
    - Requires a physical iOS 17.4.1+ device connected over USB (Windows with
      Apple USB services or macOS), `go-ios` `v1.3.2` (`MOBILE_USE_GO_IOS_PATH`,
      default `ios`), and `MOBILE_USE_IOS_RUNNER_BUNDLE_ID` set to the user-built
      signed `.xctrunner` bundle ID (optional `MOBILE_USE_IOS_RUNNER_IPA` absolute
-     `.ipa` path and `MOBILE_USE_IOS_STATE_DIR`). Do not set `MOBILE_USE_WDA_URL`.
-     Restart Copilot after setting these variables.
-   - `mobile_doctor` and `mobile_list_devices` are strictly read-only and never
-     start tunnels, mount developer images, or install apps.
+     `.ipa` path, `MOBILE_USE_IOS_STATE_DIR`, and `MOBILE_USE_IOS_TUNNEL_PORT=0`
+     for multi-device ephemeral tunnel port pairs). `MOBILE_USE_WDA_URL` may be
+     omitted, or also set when combining an external WDA endpoint with USB
+     devices. Restart Copilot after setting these variables.
+   - `mobile_doctor` and `mobile_list_devices` (which also accept optional
+     `platform: "ios"`) are strictly read-only and never start tunnels, mount
+     developer images, or install apps.
    - After explicit user approval for an enumerated `ios:usb:<UDID>` endpoint,
      call `mobile_ios_runtime` with `action: { kind: "start", endpointId, installRunner: false }`
      (`installRunner: true` only when the user explicitly approves installing or
      replacing the configured signed `.ipa`).
    - `start` returns `state: "preparing"` and a `runtimeToken`. Poll
-     `action: { kind: "status" }`. When `state` reaches
-     `"awaiting-developer-trust"`, ask the user to verify Developer App trust in
-     iOS Settings on that device. Never call `confirm_trust` until the user
-     explicitly confirms trust.
+     `action: { kind: "status", runtimeToken }` (or pass `endpointId`). When
+     `state` reaches `"awaiting-developer-trust"`, ask the user to verify
+     Developer App trust in iOS Settings on that device. Never call
+     `confirm_trust` until the user explicitly confirms trust.
    - Call `action: { kind: "confirm_trust", runtimeToken }`, then poll `status`
-     while `"starting"` until `"ready"` or `"failed"`.
+     with `runtimeToken` while `"starting"` until `"ready"` or `"failed"`.
    - Once `"ready"`, call `mobile_select_device` for that `ios:usb:<UDID>`
      endpoint. Stop managed resources explicitly with
      `action: { kind: "stop", runtimeToken }`; stopping retains the installed
-     Runner and local pairing/image caches.
-2. **External user-managed WDA (`MOBILE_USE_PLATFORM=ios`, `MOBILE_USE_IOS_RUNTIME=external`, default for iOS mode)**:
+     Runner and local pairing/image caches and never disturbs Android sessions.
+2. **External user-managed WDA (`MOBILE_USE_WDA_URL`, optionally with `MOBILE_USE_IOS_RUNTIME=external` to disable USB discovery)**:
    - Requires a real unlocked iOS 17+ device with a dedicated user-started WDA
-     Runner and local port forwarding, plus `MOBILE_USE_PLATFORM=ios` and
-     `MOBILE_USE_WDA_URL` set to the exact `http://127.0.0.1:<port>` endpoint,
-     followed by a full Copilot restart.
+     Runner and local port forwarding, plus `MOBILE_USE_WDA_URL` set to the
+     exact `http://127.0.0.1:<port>` endpoint, followed by a full Copilot
+     restart.
    - Do not share the Runner with Appium or another client: foreign WDA sessions
      are rejected (`WDA_SESSION_CONFLICT`), never taken over or deleted.
    - Shutdown deletes only the identifiable WDA HTTP session created by
@@ -69,9 +70,9 @@ discovery and `mobile_ios_runtime`):
   runs as one W3C touch sequence preserving `delayMs` without any helper
   `prepare` step. `long_press` is a fixed one-second stationary press; never
   substitute it for `tap`.
-- **Keys**: `mobile_press_key` supports `HOME` (and hardware volume keys where
-  enabled by schema). `BACK` and `ENTER` are unsupported on iOS; never simulate
-  `BACK` with an unapproved edge-swipe guess.
+- **Keys**: `mobile_press_key` supports `HOME` only on iOS. `BACK` and `ENTER`
+  are unsupported on iOS; never simulate `BACK` with an unapproved edge-swipe
+  guess.
 - **Text input**: `mobile_input_text` (`action.kind: "type_text"`) types 1-256
   UTF-16 code units (including Unicode and emoji without helper preparation) at
   the **current cursor** of one unchanged, enabled, visible, focused

@@ -16,16 +16,27 @@ import { MuxConnection, usbFailure, type UsbBackend } from "../src/ios/usb.js";
 import { createIosFixture } from "./ios-fixture.js";
 import { IOS_ENDPOINT, IOS_OTHER_UDID, IOS_UDID, runtimeFixture, waitRuntimeState } from "./ios-runtime-fixture.js";
 
-test("managed mode constructs lazily without throwing, validates runtime configuration on demand, and coexists with external WDA", async () => {
-  assert.equal(createMobileService({ MOBILE_USE_PLATFORM: "ios" }).iosRuntime, undefined);
-  const config = { MOBILE_USE_PLATFORM: "ios", MOBILE_USE_IOS_RUNTIME: "managed",
-    MOBILE_USE_IOS_RUNNER_BUNDLE_ID: "example.runner.xctrunner" };
+test("managed mode constructs lazily by default without throwing, validates runtime configuration on demand, and coexists with external WDA", async () => {
+  const missingAdbPath = join(tmpdir(), process.platform === "win32" ? "deliberately-missing-adb.exe" : "deliberately-missing-adb");
+  const defaultService = createMobileService({ MOBILE_USE_ADB_PATH: missingAdbPath });
+  assert.equal(defaultService.iosManaged, true);
+  assert.equal(createMobileService({ MOBILE_USE_ADB_PATH: missingAdbPath, MOBILE_USE_IOS_RUNTIME: "external" }).iosManaged, false);
+  assert.equal(createMobileService({ MOBILE_USE_ADB_PATH: missingAdbPath, MOBILE_USE_PLATFORM: "invalid-leftover" }).platform, "multi-platform");
+  await assert.rejects(
+    createMobileService({ MOBILE_USE_ADB_PATH: missingAdbPath, MOBILE_USE_IOS_RUNTIME: "external" }).iosRuntime({ kind: "status" }),
+    { code: "IOS_RUNTIME_CONFIG_INVALID" },
+  );
+  const config = {
+    MOBILE_USE_ADB_PATH: missingAdbPath,
+    MOBILE_USE_IOS_RUNTIME: "managed",
+    MOBILE_USE_IOS_RUNNER_BUNDLE_ID: "example.runner.xctrunner",
+  };
   assert.equal(typeof createMobileService(config).iosRuntime, "function");
   const coexisting = createMobileService({ ...config, MOBILE_USE_WDA_URL: "http://127.0.0.1:8100" });
-  assert.ok(coexisting.iosRuntime);
+  assert.equal(coexisting.iosManaged, true);
   assert.equal((await coexisting.iosRuntime({ kind: "status" })).state, "idle");
   for (const environment of [
-    { MOBILE_USE_PLATFORM: "ios", MOBILE_USE_IOS_RUNTIME: "managed" },
+    { MOBILE_USE_ADB_PATH: missingAdbPath, MOBILE_USE_IOS_RUNTIME: "managed" },
     { ...config, MOBILE_USE_IOS_RUNTIME: "automatic" },
     { ...config, MOBILE_USE_IOS_RUNNER_BUNDLE_ID: "example.runner" },
     { ...config, MOBILE_USE_IOS_RUNNER_IPA: "relative.ipa" },
@@ -37,6 +48,7 @@ test("managed mode constructs lazily without throwing, validates runtime configu
     await assert.rejects(service.iosRuntime({ kind: "status" }), { code: "IOS_RUNTIME_CONFIG_INVALID" });
     await assert.rejects(service.iosRuntime({ kind: "start", endpointId: IOS_ENDPOINT, installRunner: false }),
       { code: "IOS_RUNTIME_CONFIG_INVALID" });
+    await assert.rejects(service.doctor({ platform: "ios" }), { code: "IOS_RUNTIME_CONFIG_INVALID" });
     await assert.rejects(service.doctor(), { code: "IOS_RUNTIME_CONFIG_INVALID" });
   }
 });
@@ -488,7 +500,7 @@ test("passive USB discovery lists unselectable UDIDs before MOBILE_USE_IOS_RUNNE
     async start() { throw runtimeFailure("IOS_RUNTIME_FAILED"); },
   };
   const pool = new ManagedIosRuntimePool(
-    () => readRuntimeConfig({ MOBILE_USE_PLATFORM: "ios", MOBILE_USE_IOS_RUNTIME: "managed" }),
+    () => readRuntimeConfig({ MOBILE_USE_IOS_RUNTIME: "managed" }),
     usb,
     commands,
     { platform: "win32" },
@@ -998,12 +1010,14 @@ test("coexistence mode validates managed prerequisites in doctor, isolates listD
     await rm(directory, { recursive: true, force: true });
   });
 
-  // 1. Coexistence doctor() still fails with IOS_RUNTIME_CONFIG_INVALID when Runner bundle ID is missing even if external WDA is reachable.
+  // 1. Coexistence doctor() still fails with IOS_RUNTIME_CONFIG_INVALID when explicit managed mode is missing Runner bundle ID even if external WDA is reachable.
+  const missingAdbPath = join(directory, process.platform === "win32" ? "missing-adb.exe" : "missing-adb");
   const unconfiguredCoexisting = createMobileService({
-    MOBILE_USE_PLATFORM: "ios",
+    MOBILE_USE_ADB_PATH: missingAdbPath,
     MOBILE_USE_IOS_RUNTIME: "managed",
     MOBILE_USE_WDA_URL: wdaExt.url,
   });
+  await assert.rejects(unconfiguredCoexisting.doctor({ platform: "ios" }), { code: "IOS_RUNTIME_CONFIG_INVALID" });
   await assert.rejects(unconfiguredCoexisting.doctor(), { code: "IOS_RUNTIME_CONFIG_INVALID" });
 
   let usbListFails = false;
@@ -1206,13 +1220,15 @@ test("managed doctor translates missing go-ios executable to IOS_RUNTIME_CONFIG_
   });
 
   const missingExecutable = join(directory, "nonexistent-go-ios-binary");
+  const missingAdbPath = join(directory, process.platform === "win32" ? "missing-adb.exe" : "missing-adb");
   const service = createMobileService({
-    MOBILE_USE_PLATFORM: "ios",
+    MOBILE_USE_ADB_PATH: missingAdbPath,
     MOBILE_USE_IOS_RUNTIME: "managed",
     MOBILE_USE_IOS_RUNNER_BUNDLE_ID: "example.runner.xctrunner",
     MOBILE_USE_GO_IOS_PATH: missingExecutable,
   });
 
+  await assert.rejects(service.doctor({ platform: "ios" }), { code: "IOS_RUNTIME_CONFIG_INVALID" });
   await assert.rejects(service.doctor(), { code: "IOS_RUNTIME_CONFIG_INVALID" });
 
   const aborted = new AbortController();

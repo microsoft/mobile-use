@@ -52,7 +52,8 @@ test("plugin uses matching Agent Plugins 1.0 schemas and a local bundled launche
   const iosReference = await readFile(
     path.join(artifact, "skills", "mobile-use", "references", "ios-setup.md"), "utf8",
   );
-  assert.match(iosReference, /MOBILE_USE_PLATFORM=ios/);
+  assert.doesNotMatch(iosReference, /MOBILE_USE_PLATFORM/);
+  assert.doesNotMatch(skill, /MOBILE_USE_PLATFORM/);
   assert.match(iosReference, /MOBILE_USE_IOS_RUNTIME=managed/);
   assert.match(iosReference, /MOBILE_USE_WDA_URL/);
   assert.match(iosReference, /never observe authentication screens, enter credentials,\s+submit forms or messages, buy, or grant permissions/);
@@ -307,25 +308,26 @@ for (const mode of ["legacy", "auto"]) {
     await client.connect(transport);
     assert.equal(client.getServerVersion()?.name, "mobile-use");
     assert.match(client.getInstructions() ?? "", /On first use in each session, call mobile_doctor/);
-    assert.match(client.getInstructions() ?? "", /sole endpoint with selectable: true for initial selection without asking a selection question/);
-    assert.match(client.getInstructions() ?? "", /no separate wake-specific request or conversational approval is needed/);
+    assert.match(client.getInstructions() ?? "", /only a single endpoint across enabled platforms has selectable: true/);
+    assert.match(client.getInstructions() ?? "", /simultaneous Android 11\+ and iOS 17\+/);
     if (mode === "auto") assert.ok(client.getDiscoverResult(), "modern discover negotiation must actually succeed");
     if (mode === "legacy") await client.ping();
     const tools = await client.listTools();
     assert.deepEqual(tools.tools.map((tool) => tool.name).sort(), [
-      "mobile_app_management", "mobile_doctor", "mobile_input_text", "mobile_list_devices",
+      "mobile_app_management", "mobile_doctor", "mobile_input_text", "mobile_ios_runtime", "mobile_list_devices",
       "mobile_observe", "mobile_press_key", "mobile_screen_recording", "mobile_select_device", "mobile_start_adb_server",
       "mobile_swipe", "mobile_tap", "mobile_wake",
     ]);
     assert.ok(tools.tools.every((tool) => typeof tool.title === "string" && tool.title.length > 0));
     for (const name of ["mobile_list_devices", "mobile_select_device"]) {
       const description = tools.tools.find((tool) => tool.name === name)?.description ?? "";
-      assert.match(description, /sole endpoint with selectable: true for initial selection without asking a selection question/);
-      assert.match(description, /Honor any user-specified device or connection/);
+      assert.match(description, /only a single endpoint across enabled platforms has selectable: true/);
+      assert.match(description, /Honor any user-specified platform, device, or connection/);
     }
     const wake = tools.tools.find((tool) => tool.name === "mobile_wake");
-    assert.match(wake?.description ?? "", /Task permission covers this preparation; no separate wake-specific request or conversational approval is needed/);
-    assert.match(wake?.description ?? "", /MANUAL_UNLOCK_REQUIRED requires user authentication/);
+    assert.match(wake?.description ?? "", /without a separate wake approval prompt/);
+    assert.match(wake?.description ?? "", /MANUAL_UNLOCK_REQUIRED requires manual user authentication/);
+    assert.match(wake?.description ?? "", /UNSUPPORTED_OPERATION on iOS targets/);
     const observe = tools.tools.find((tool) => tool.name === "mobile_observe");
     assert.deepEqual(observe?.inputSchema.required, ["targetToken"]);
     assert.equal(observe?.inputSchema.properties?.includeScreenshot?.type, "boolean");
@@ -340,15 +342,15 @@ for (const mode of ["legacy", "auto"]) {
     assert.equal(doubleTap.properties.delayMs.minimum, 0);
     assert.equal(doubleTap.properties.delayMs.maximum, 250);
     assert.equal(doubleTap.properties.delayMs.default, 50);
-    assert.match(tap?.description ?? "", /Metadata-first guards/);
-    assert.match(tap?.description ?? "", /no whole-screen pixel-change threshold/);
+    assert.match(tap?.description ?? "", /metadata-first target\/window guards/);
+    assert.match(tap?.description ?? "", /explicit complete target\.bounds local visual fallback/);
     const coordinateTarget = doubleTap.properties.target.anyOf.find((target) => target.properties?.x);
     assert.ok(coordinateTarget?.properties.bounds);
     assert.deepEqual(coordinateTarget.properties.bounds.required, ["x", "y", "width", "height"]);
     const swipe = tools.tools.find((tool) => tool.name === "mobile_swipe");
     assert.ok(swipe?.inputSchema.properties?.bounds);
     assert.ok(swipe?.inputSchema.properties?.elementRef);
-    assert.match(tap?.description ?? "", /not proof of an app security block/);
+    assert.match(client.getInstructions() ?? "", /never proof of an app security block/);
     const prepare = actions.find((action) => action.properties?.kind?.const === "prepare");
     assert.deepEqual(prepare?.required, ["kind"]);
     const text = tools.tools.find((tool) => tool.name === "mobile_input_text");
@@ -362,6 +364,7 @@ for (const mode of ["legacy", "auto"]) {
     assert.match(client.getInstructions() ?? "", /'Allow the same operation in this session \(Recommended\)', 'Allow once', 'Deny'/);
     assert.match(client.getInstructions() ?? "", /not automatic consent/);
     assert.match(client.getInstructions() ?? "", /cannot suppress host prompts/);
+    assert.match(client.getInstructions() ?? "", /Authenticate manually; never observe authentication screens/);
     const recording = tools.tools.find((tool) => tool.name === "mobile_screen_recording");
     assert.equal(recording?.annotations?.readOnlyHint, false);
     assert.equal(recording?.annotations?.idempotentHint, false);
@@ -377,15 +380,8 @@ for (const mode of ["legacy", "auto"]) {
     assert.match(recording.description, /No startup\/exit polling, automatic retries or race reconciliation/);
     assert.match(recording?.description ?? "", /never video bytes/);
     assert.match(client.getInstructions() ?? "", /mobile_screen_recording/);
-    assert.match(client.getInstructions() ?? "", /does not read or validate Android-user identity/);
-    assert.match(client.getInstructions() ?? "", /The caller decides when to check status/);
-    assert.match(client.getInstructions() ?? "", /does not poll startup or recorder exit, retry commands, or reconcile racing results/);
-    assert.match(client.getInstructions() ?? "", /explicit consent/);
-    assert.match(client.getInstructions() ?? "", /omit it for unlimited recording until stopped/);
-    assert.match(client.getInstructions() ?? "", /AOSP Android 11-13 \(API 30-33\) enforce 1-180 seconds/);
-    assert.match(client.getInstructions() ?? "", /Android 14-16 \(API 34-36\) support longer\/unlimited/);
     assert.match(recording.description, /RECORDING_DURATION_UNSUPPORTED/);
-    const doctor = await client.callTool({ name: "mobile_doctor", arguments: {} });
+    const doctor = await client.callTool({ name: "mobile_doctor", arguments: { platform: "android" } });
     assert.equal(doctor.isError, true);
     const doctorText = doctor.content.find((block) => block.type === "text")?.text;
     const failure = JSON.parse(doctorText);
@@ -401,7 +397,7 @@ for (const mode of ["legacy", "auto"]) {
 }
 
 for (const runtime of ["external", "managed"]) {
-  test(`copied plugin starts the experimental ${runtime} iOS adapter`, async (t) => {
+  test(`copied plugin registers all 13 multi-platform tools under ${runtime} iOS runtime and ignores leftover MOBILE_USE_PLATFORM`, async (t) => {
     const copied = await mkdtemp(path.join(tmpdir(), "mobile-use ios plugin with spaces "));
     let client;
     t.after(async () => {
@@ -418,7 +414,8 @@ for (const runtime of ["external", "managed"]) {
       cwd: copied,
       env: {
         ...getDefaultEnvironment(),
-        MOBILE_USE_PLATFORM: "ios",
+        MOBILE_USE_PLATFORM: "legacy-ignored-value",
+        MOBILE_USE_ADB_PATH: path.join(copied, missingAdbName),
         MOBILE_USE_IOS_RUNTIME: runtime,
         ...(runtime === "external"
           ? { MOBILE_USE_WDA_URL: "http://127.0.0.1:1" }
@@ -431,12 +428,15 @@ for (const runtime of ["external", "managed"]) {
       { versionNegotiation: { mode: "auto" } },
     );
     await client.connect(transport);
-    assert.match(client.getInstructions() ?? "", /server is in iOS mode/);
+    assert.match(client.getInstructions() ?? "", /simultaneous Android 11\+ and iOS 17\+/);
+    assert.doesNotMatch(client.getInstructions() ?? "", /server is in iOS mode|MOBILE_USE_PLATFORM/);
     const tools = (await client.listTools()).tools;
-    assert.equal(tools.some((tool) => tool.name === "mobile_ios_runtime"), runtime === "managed");
+    assert.equal(tools.length, 13);
+    assert.equal(tools.some((tool) => tool.name === "mobile_ios_runtime"), true);
     assert.ok(tools.some((tool) => tool.name === "mobile_observe"));
     const wake = tools.find((tool) => tool.name === "mobile_wake");
-    assert.match(wake?.description ?? "", /Unsupported in iOS mode.*Android-only/);
+    assert.doesNotMatch(wake?.description ?? "", /Unsupported in iOS mode/);
+    assert.match(wake?.description ?? "", /Android targets only/);
   });
 }
 

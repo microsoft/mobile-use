@@ -2,8 +2,16 @@ import { randomUUID } from "node:crypto";
 import { decodePng } from "../android.js";
 import { OBSERVATION_MAX_AGE_MS } from "../device-session.js";
 import { checkCancelled, MobileUseError, publicError } from "../errors.js";
-import type { MobileService, IosAppOperationResult, IosDoctor, IosForegroundApp, IosSelectedTarget } from "../mobile-service.js";
+import type {
+  IosAppOperationResult,
+  IosDoctor,
+  IosForegroundApp,
+  IosMobileService,
+  IosSelectedTarget,
+  TargetDisposedHandler,
+} from "../mobile-service.js";
 import { compareScreens, containsPoint, interactionRegion, intersects } from "../screen-guard.js";
+import { tagIosErrorBinding } from "./setup.js";
 import { actionSchema } from "../types.js";
 import type {
   ActionResult, AdbServerResult, DeviceEndpoint, InstalledApps, MobileAction, ObservedScreen,
@@ -85,12 +93,13 @@ async function awaitTargetQueue(queue: Promise<void>, signal?: AbortSignal): Pro
   checkCancelled(signal);
 }
 
-export class IosMobileUseService implements MobileService {
+export class IosMobileUseService implements IosMobileService {
   readonly platform = "ios";
+  onTargetDisposed?: TargetDisposedHandler;
   private readonly clients = new Map<string, WdaClient>();
   private readonly targets = new Map<string, IosTargetSession>();
   private readonly ownedSessions = new Map<string, OwnedWdaSession>();
-  private readonly retiredTokens = new Map<string, "stale" | "lost">();
+  private readonly retiredTokens = new Map<string, { reason: "stale" | "lost"; managed: boolean }>();
   private hostQueue: Promise<void> = Promise.resolve();
   private stopped = false;
   private hostLost = false;
@@ -98,12 +107,20 @@ export class IosMobileUseService implements MobileService {
   private closing: Promise<void> | undefined;
   readonly iosRuntime?: (action: IosRuntimeAction, signal?: AbortSignal) => Promise<IosRuntimeStatus>;
 
-  constructor(private readonly configuredUrl: string | undefined,
-    private readonly now: () => number = Date.now, private readonly runtime?: IosRuntime) {
+  constructor(
+    private readonly configuredUrl: string | undefined,
+    private readonly now: () => number = Date.now,
+    private readonly runtime?: IosRuntime,
+    private readonly optionalRuntime = false,
+  ) {
     if (runtime) {
       runtime.onLost = (event) => this.handleRuntimeLost(event);
       this.iosRuntime = (action, signal) => this.controlRuntime(action, signal);
     }
+  }
+
+  get prefersExternalSetup(): boolean {
+    return this.configuredUrl !== undefined && (!this.runtime || (this.optionalRuntime && this.readyRuntimeBindings().length === 0));
   }
 
   private clientForUrl(url: string): WdaClient {
@@ -125,24 +142,28 @@ export class IosMobileUseService implements MobileService {
     try { return [this.runtime.binding()]; } catch { return []; }
   }
 
-  private recordRetiredToken(token: string, reason: "stale" | "lost") {
+  private recordRetiredToken(token: string, reason: "stale" | "lost", managed?: boolean) {
+    const previousManaged = this.retiredTokens.get(token)?.managed;
+    const resolvedManaged = managed ?? previousManaged ?? Boolean(this.runtime && !this.prefersExternalSetup);
     if (this.retiredTokens.has(token)) this.retiredTokens.delete(token);
-    this.retiredTokens.set(token, reason);
+    this.retiredTokens.set(token, { reason, managed: resolvedManaged });
     while (this.retiredTokens.size > MAX_RETIRED_TOKENS) {
       const oldest = this.retiredTokens.keys().next().value;
       if (oldest === undefined) break;
       this.retiredTokens.delete(oldest);
     }
+    this.onTargetDisposed?.(token, "retired", { iosManaged: resolvedManaged });
   }
 
   private retireTarget(token: string, reason: "stale" | "lost", dropOwned: boolean) {
     const session = this.targets.get(token);
     if (!session) return;
+    const isManaged = Boolean(session.runtimeToken || session.udid);
     this.targets.delete(token);
     session.lost = reason === "lost";
     session.snapshot = undefined;
     session.controller.abort();
-    this.recordRetiredToken(token, reason);
+    this.recordRetiredToken(token, reason, isManaged);
     if (dropOwned) {
       const owned = this.ownedSessions.get(session.endpointId);
       if (owned?.sessionId === session.sessionId) this.ownedSessions.delete(session.endpointId);
@@ -155,7 +176,10 @@ export class IosMobileUseService implements MobileService {
       this.targets.delete(token);
       session.snapshot = undefined;
       session.controller.abort();
-      if (clearRetired) this.retiredTokens.delete(token);
+      if (clearRetired) {
+        this.retiredTokens.delete(token);
+        this.onTargetDisposed?.(token, "cleared");
+      }
     }
   }
 
@@ -196,15 +220,19 @@ export class IosMobileUseService implements MobileService {
     const active = this.targets.get(token);
     if (active) {
       if (active.lost) {
+        const isManaged = Boolean(active.runtimeToken || active.udid);
         this.retireTarget(token, "lost", true);
-        throw wdaFailure("TRANSPORT_LOST");
+        throw tagIosErrorBinding(wdaFailure("TRANSPORT_LOST"), isManaged);
       }
       return active;
     }
     const retired = this.retiredTokens.get(token);
-    if (retired === "lost") throw wdaFailure("TRANSPORT_LOST");
-    if (retired === "stale") throw wdaFailure("STALE_TARGET");
-    throw wdaFailure(this.hostLost ? "TRANSPORT_LOST" : "TARGET_NOT_SELECTED");
+    if (retired?.reason === "lost") throw tagIosErrorBinding(wdaFailure("TRANSPORT_LOST"), retired.managed);
+    if (retired?.reason === "stale") throw tagIosErrorBinding(wdaFailure("STALE_TARGET"), retired.managed);
+    throw tagIosErrorBinding(
+      wdaFailure(this.hostLost ? "TRANSPORT_LOST" : "TARGET_NOT_SELECTED"),
+      !this.prefersExternalSetup && Boolean(this.runtime),
+    );
   }
 
   private serializeTarget<T>(
@@ -218,21 +246,30 @@ export class IosMobileUseService implements MobileService {
     if (!existing) {
       return this.serializeHost(async () => {
         const resolved = this.requireTarget(token);
-        return operation(resolved);
+        const isManaged = Boolean(resolved.runtimeToken || resolved.udid);
+        try {
+          return await operation(resolved);
+        } catch (error) {
+          throw tagIosErrorBinding(error, isManaged);
+        }
       }, signal);
     }
+    const existingManaged = Boolean(existing.runtimeToken || existing.udid);
     const result = existing.queue.then(async () => {
       if (this.stopped) throw wdaFailure("SERVER_STOPPED");
       checkCancelled(signal);
       const current = this.requireTarget(token);
+      const isManaged = Boolean(current.runtimeToken || current.udid);
       try {
         return await operation(current);
       } catch (error) {
         if (error instanceof MobileUseError && invalidatingCodes.has(error.code)) {
           this.retireTarget(current.token, "lost", true);
         }
-        throw error;
+        throw tagIosErrorBinding(error, isManaged);
       }
+    }, (error) => {
+      throw tagIosErrorBinding(error, existingManaged);
     });
     existing.queue = result.then(() => undefined, () => undefined);
     return result;
@@ -306,10 +343,17 @@ export class IosMobileUseService implements MobileService {
               if (session.udid) this.retireTarget(session.token, "lost", true);
             }
             for (const [endpointId, owned] of [...this.ownedSessions.entries()]) {
-              if (owned.udid) this.ownedSessions.delete(endpointId);
+              if (owned.udid) this.retireEndpointSessions(endpointId);
             }
           }
-          throw error;
+          const canFallbackToExternal =
+            this.optionalRuntime &&
+            this.configuredUrl !== undefined &&
+            !this.isCancellationOrShutdown(error, signal) &&
+            this.readyRuntimeBindings().length === 0 &&
+            error instanceof MobileUseError &&
+            (error.code === "IOS_RUNTIME_CONFIG_INVALID" || error.code === "UNSUPPORTED_HOST");
+          if (!canFallbackToExternal) throw tagIosErrorBinding(error, true);
         }
       }
       if (this.runtime && this.configuredUrl === undefined) {
@@ -340,10 +384,15 @@ export class IosMobileUseService implements MobileService {
           if (error instanceof MobileUseError && invalidatingCodes.has(error.code)) {
             this.retireEndpointSessions(endpointId);
           }
-          throw error;
+          throw tagIosErrorBinding(error, true);
         }
       }
-      const client = this.externalClient();
+      let client: WdaClient;
+      try {
+        client = this.externalClient();
+      } catch (error) {
+        throw tagIosErrorBinding(error, false);
+      }
       const ready = this.readyRuntimeBindings();
       if (this.runtime && ready[0]) {
         const primary = ready[0];
@@ -354,7 +403,7 @@ export class IosMobileUseService implements MobileService {
           if (error instanceof MobileUseError && invalidatingCodes.has(error.code)) {
             this.retireEndpointSessions(managedEndpointId);
           }
-          throw error;
+          throw tagIosErrorBinding(error, true);
         }
       }
       const externalEndpointId = `ios:${new URL(client.url).host}`;
@@ -366,13 +415,13 @@ export class IosMobileUseService implements MobileService {
           wdaUrl: client.url,
           iosVersion: probe.iosVersion,
           model: probe.model,
-          ...(this.runtime ? { runtime: this.runtime.status() } : {}),
+          ...(this.runtime && goIosVersion !== undefined ? { runtime: this.runtime.status() } : {}),
         };
       } catch (error) {
         if (error instanceof MobileUseError && invalidatingCodes.has(error.code)) {
           this.retireEndpointSessions(externalEndpointId);
         }
-        throw error;
+        throw tagIosErrorBinding(error, false);
       }
     }, signal);
   }
@@ -395,7 +444,7 @@ export class IosMobileUseService implements MobileService {
           for (const session of [...this.targets.values()]) {
             if (session.udid) this.retireTarget(session.token, "lost", true);
           }
-          if (this.configuredUrl === undefined) throw error;
+          if (this.configuredUrl === undefined) throw tagIosErrorBinding(error, true);
           usbDiscoveryError = error;
         }
         if (usbDevices) {
@@ -439,7 +488,12 @@ export class IosMobileUseService implements MobileService {
         }
       }
       if (!this.runtime) {
-        const client = this.externalClient();
+        let client: WdaClient;
+        try {
+          client = this.externalClient();
+        } catch (error) {
+          throw tagIosErrorBinding(error, false);
+        }
         const endpointId = `ios:${new URL(client.url).host}`;
         try {
           const probe = await client.probe(signal);
@@ -453,7 +507,7 @@ export class IosMobileUseService implements MobileService {
               }
             }
           }
-          throw error;
+          throw tagIosErrorBinding(error, false);
         }
       } else if (this.configuredUrl !== undefined) {
         let client: WdaClient | undefined;
@@ -461,7 +515,7 @@ export class IosMobileUseService implements MobileService {
           client = this.externalClient();
         } catch (error) {
           if (this.isCancellationOrShutdown(error, signal) || usbDiscoveryError !== undefined || results.length === 0) {
-            throw error;
+            throw tagIosErrorBinding(error, false);
           }
           results.push({
             platform: "ios",
@@ -487,7 +541,7 @@ export class IosMobileUseService implements MobileService {
                 this.retireTarget(session.token, "lost", true);
               }
             }
-            if (usbDiscoveryError !== undefined) throw error;
+            if (usbDiscoveryError !== undefined) throw tagIosErrorBinding(error, false);
             results.push({
               platform: "ios",
               endpointId,
@@ -510,7 +564,9 @@ export class IosMobileUseService implements MobileService {
       const signal = AbortSignal.any([this.lifetime.signal, ...(request ? [request] : [])]);
       let binding: RuntimeBinding | undefined;
       let client: WdaClient;
+      let selectionManaged = false;
       if (this.runtime && endpointId.startsWith("ios:usb:")) {
+        selectionManaged = true;
         try {
           try {
             binding = this.runtime.binding(endpointId);
@@ -528,13 +584,18 @@ export class IosMobileUseService implements MobileService {
           if (error instanceof MobileUseError && invalidatingCodes.has(error.code)) {
             this.retireEndpointSessions(endpointId);
           }
-          throw error;
+          throw tagIosErrorBinding(error, true);
         }
       } else if (!this.runtime || this.configuredUrl !== undefined) {
-        client = this.externalClient();
+        selectionManaged = false;
+        try {
+          client = this.externalClient();
+        } catch (error) {
+          throw tagIosErrorBinding(error, false);
+        }
       } else {
-        if (this.readyRuntimeBindings().length === 0) throw runtimeFailure("IOS_RUNTIME_NOT_READY");
-        throw wdaFailure("DEVICE_NOT_FOUND");
+        if (this.readyRuntimeBindings().length === 0) throw tagIosErrorBinding(runtimeFailure("IOS_RUNTIME_NOT_READY"), true);
+        throw tagIosErrorBinding(wdaFailure("DEVICE_NOT_FOUND"), true);
       }
 
       const matchingActive = [...this.targets.values()].filter((session) =>
@@ -614,13 +675,16 @@ export class IosMobileUseService implements MobileService {
             this.retireTarget(createdTarget.token, "lost", true);
           }
           this.retireEndpointSessions(probedEndpointId);
-          for (const existing of matchingActive) this.recordRetiredToken(existing.token, "lost");
+          for (const existing of matchingActive) {
+            this.recordRetiredToken(existing.token, "lost", Boolean(existing.runtimeToken || existing.udid));
+          }
         } else if (createdTarget) {
           this.targets.delete(createdTarget.token);
+          this.onTargetDisposed?.(createdTarget.token, "cleared");
           createdTarget.snapshot = undefined;
           createdTarget.controller.abort();
         }
-        throw error;
+        throw tagIosErrorBinding(error, selectionManaged);
       }
     }, request);
   }
@@ -967,6 +1031,7 @@ export class IosMobileUseService implements MobileService {
         for (const session of stopTargets.values()) {
           this.targets.delete(session.token);
           this.retiredTokens.delete(session.token);
+          this.onTargetDisposed?.(session.token, "cleared");
           session.snapshot = undefined;
           session.controller.abort();
         }
@@ -977,6 +1042,7 @@ export class IosMobileUseService implements MobileService {
             await settled;
           } while (session.queue !== settled);
           this.retiredTokens.delete(session.token);
+          this.onTargetDisposed?.(session.token, "cleared");
         }
         const errors: unknown[] = [];
         for (const owned of [...this.ownedSessions.values()]) {
@@ -994,6 +1060,7 @@ export class IosMobileUseService implements MobileService {
             session.controller.abort();
           }
           this.retiredTokens.delete(token);
+          this.onTargetDisposed?.(token, "cleared");
         }
         if (errors.length) throw publicError(errors[errors.length - 1]);
         if (!status) throw wdaFailure("INTERNAL_ERROR");

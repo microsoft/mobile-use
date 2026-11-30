@@ -4,7 +4,7 @@ import type { AdbConnection, MonitorFactory, TransportMonitor } from "./adb.js";
 import { AndroidBackend, isPointerButton, validateText } from "./android.js";
 import type { Hierarchy, Screenshot } from "./android.js";
 import { checkCancelled, MobileUseError, publicError } from "./errors.js";
-import type { AndroidDoctor, MobileService } from "./mobile-service.js";
+import type { AndroidDoctor, AndroidMobileService, TargetDisposedHandler } from "./mobile-service.js";
 import { compareScreens, containsPoint, interactionRegion, intersects } from "./screen-guard.js";
 import { actionSchema, recordingActionSchema } from "./types.js";
 import { isAdbText } from "./text-input.js";
@@ -119,8 +119,9 @@ function readFailure(error: unknown): ReadStatus {
   return { status: "unavailable", error: failure.toJSON() };
 }
 
-export class MobileUseService implements MobileService {
+export class MobileUseService implements AndroidMobileService {
   readonly platform = "android";
+  onTargetDisposed?: TargetDisposedHandler;
   private readonly targets = new Map<string, AndroidTargetSession>();
   private readonly retiredTokens = new Map<string, "stale" | "lost">();
   private hostQueue: Promise<void> = Promise.resolve();
@@ -195,6 +196,7 @@ export class MobileUseService implements MobileService {
     session.snapshot = undefined;
     if (reason === "lost") session.lost = true;
     recordRetiredToken(this.retiredTokens, token, reason);
+    this.onTargetDisposed?.(token, "retired");
     session.monitor.close();
     session.controller.abort();
   }
@@ -207,6 +209,7 @@ export class MobileUseService implements MobileService {
         const session = this.targets.get(token);
         if (!session) continue;
         this.targets.delete(token);
+        this.onTargetDisposed?.(token, "cleared");
         session.snapshot = undefined;
         session.monitor.close();
         session.controller.abort();
@@ -326,7 +329,7 @@ export class MobileUseService implements MobileService {
       checkCancelled(signal);
       if (this.stopped) throw new MobileUseError("SERVER_STOPPED", "The server is stopped.", "Start a new plugin session.");
       for (const existing of [...this.targets.values()]) {
-        if (existing.endpoint.endpointId === endpointId && !sameEndpoint(inventory, existing.endpoint)) {
+        if (!sameEndpoint(inventory, existing.endpoint)) {
           this.retire(existing.token, "lost");
         }
       }

@@ -14,7 +14,7 @@ export const multiPlatformToolPrompts: Readonly<Record<CoreToolName | "mobile_io
   mobile_doctor: {
     title: "Check mobile setup",
     description: joinPrompt([
-      "Start here on first use: diagnose Android (Platform-Tools/ADB) and iOS (managed go-ios v1.3.2 USB runtime or configured local WDA) host readiness and return next-step setup guidance.",
+      "Start here on first use: diagnose Android (Platform-Tools/ADB) and iOS (managed go-ios v1.3.2 USB runtime or configured local WDA) host readiness (or pass optional platform='android'|'ios') and return next-step setup guidance.",
       "Read-only host/status check only: never starts servers/tunnels, installs software, pairs, signs, captures screens, or creates device sessions.",
       "One unconfigured platform does not block a ready platform; follow with mobile_list_devices.",
     ]),
@@ -23,7 +23,7 @@ export const multiPlatformToolPrompts: Readonly<Record<CoreToolName | "mobile_io
   mobile_list_devices: {
     title: "List devices",
     description: joinPrompt([
-      "List connected Android ADB endpoints and available iOS USB/WDA endpoints with platform labels, states, and setup guidance.",
+      "List connected Android ADB endpoints and available iOS USB/WDA endpoints (or pass optional platform='android'|'ios') with platform labels, states, and setup guidance.",
       "Discovery is read-only: never starts runtimes, installs Runners, pairs devices, or creates sessions. Unready USB iOS endpoints require explicit mobile_ios_runtime startup before selection.",
       multiPlatformDeviceSelectionInstructions,
     ]),
@@ -67,10 +67,10 @@ export const multiPlatformToolPrompts: Readonly<Record<CoreToolName | "mobile_io
     ]),
   },
   mobile_press_key: {
-    title: "Press hardware / navigation key",
+    title: "Back / Home / Enter",
     description: joinPrompt([
       "Press one key on the targetToken's device using its latest observationId (<= 120s old, consumed on attempt) and return the next observation in the same screenshot mode.",
-      "Android supports BACK, HOME, and ENTER (require specific authorization before consequential ENTER submissions). iOS supports HOME (and hardware volume keys where enabled) and rejects BACK/ENTER; never substitute a guessed swipe for BACK.",
+      "Android supports BACK, HOME, and ENTER (require specific authorization before consequential ENTER submissions). iOS supports HOME only and rejects BACK/ENTER; never substitute a guessed swipe for BACK.",
     ]),
   },
   mobile_input_text: {
