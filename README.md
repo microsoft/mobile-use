@@ -8,14 +8,14 @@ silent screen videos on one or more selected real devices concurrently.
 
 The checked-in `plugins/mobile-use` package runs the unified multi-platform
 runtime out of the box without platform-switching configuration. An
-**experimental iOS 17+ adapter** is included alongside Android but is not yet
-supported; personal signing and real-device acceptance remain pending (see the
+**iOS 17+ adapter (experimental preview)** is included alongside Android;
+personal signing and real-device acceptance remain pending (see the
 [iOS MVP status](docs/ios-mvp.md)).
 
-**Experimental:** this is a proof of concept, not a released or
-production-supported product. USB workflows, including screen recording, have
-been tested on one Android 11 phone. Paired-wireless acceptance remains
-**unverified**.
+`mobile-use` is onboarding to the Awesome Copilot marketplace and will also be
+integrated into Android Studio. USB workflows, including screen recording, have
+been verified on real Android hardware; paired-wireless workflows remain
+unverified.
 
 ## Requirements
 
@@ -33,8 +33,8 @@ device `udev` permissions.
 
 ## Install the plugin
 
-The Awesome Copilot marketplace listing is not available yet. A prebuilt plugin
-is checked into this repository; from a checkout, run:
+Until the Awesome Copilot marketplace listing is live, install the checked-in
+prebuilt plugin from a checkout:
 
 ```powershell
 # PowerShell
@@ -116,9 +116,9 @@ compatibility.
 
 Use approved, non-sensitive content and respect Copilot's permission prompts.
 Installation and debugging trust are **not** permission to control a phone.
-Do not use this POC to submit messages or forms, make purchases, change settings
-or accounts, grant permissions, or enter credentials. Authenticate manually;
-never expose authentication screens or bypass device policy.
+Do not use `mobile-use` to submit messages or forms, make purchases, change
+settings or accounts, grant permissions, or enter credentials. Authenticate
+manually; never expose authentication screens or bypass device policy.
 
 Screenshots, UI text, and app metadata may be processed by Copilot's configured
 model service. Screenshot-free observation still exposes UI text. Saving

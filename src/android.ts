@@ -168,7 +168,7 @@ function readPng(image: Buffer): { width: number; height: number; channels: numb
   if (image.length > 5 * 1024 * 1024) {
     throw new MobileUseError(
       "CAPTURE_UNAVAILABLE",
-      "The PNG exceeds the POC's 5 MiB image limit.",
+      "The PNG exceeds the 5 MiB image limit.",
       "Use a simpler non-sensitive screen. The plugin will not change device resolution automatically.",
     );
   }
@@ -567,7 +567,7 @@ export class AndroidBackend {
     const output = await this.command(["shell", "getprop", name], signal ? { signal } : {});
     const value = output.toString("utf8").trim();
     if (output.length > 512 || /[\u0000-\u001f\u007f]/.test(value)) {
-      throw new MobileUseError("DEVICE_METADATA_UNAVAILABLE", "A device property is malformed or exceeds the POC's limit.", "Check the selected device's build and authorization.");
+      throw new MobileUseError("DEVICE_METADATA_UNAVAILABLE", "A device property is malformed or exceeds the size limit.", "Check the selected device's build and authorization.");
     }
     return value;
   }
@@ -588,7 +588,7 @@ export class AndroidBackend {
     }
     const value = output.toString("utf8").trim();
     if (output.length > 512 || /[\u0000-\u001f\u007f]/.test(value)) {
-      throw new MobileUseError("DEVICE_METADATA_UNAVAILABLE", "A device setting is malformed or exceeds the POC's limit.", "Check the selected device's build and authorization.");
+      throw new MobileUseError("DEVICE_METADATA_UNAVAILABLE", "A device setting is malformed or exceeds the size limit.", "Check the selected device's build and authorization.");
     }
     return value;
   }

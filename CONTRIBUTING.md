@@ -148,8 +148,9 @@ actual Copilot App before hardware testing. If the App cannot load this format,
 record that incompatibility rather than substituting manual MCP registration.
 
 Rebuild and use Copilot's plugin update/reinstall flow after changing the local
-artifact; an installed/cache copy may not follow source edits. Built-in Copilot
-distribution remains outside this POC.
+artifact; an installed/cache copy may not follow source edits. Distribution
+through the Awesome Copilot marketplace and Android Studio integration is
+packaged from the two targets above.
 
 ## Awesome Copilot onboarding and releases
 
@@ -214,10 +215,10 @@ Do not open an initial PR that directly edits `plugins/external.json`.
 Explain cross-OS Android support (Windows, macOS, and Linux, noting that
 real-device USB verification so far covers Windows with an Android 11 phone),
 Node.js and Platform-Tools prerequisites, the local bundled stdio server,
-permission boundaries, and experimental status (including that the bundled iOS
-adapter remains experimental and unaccepted) in the reviewer notes. State that
-paired-wireless acceptance remains unverified unless separately completed. Check
-for an existing listing or open submission before filing.
+permission boundaries, and that the bundled iOS adapter remains experimental
+and unaccepted in the reviewer notes. State that paired-wireless acceptance
+remains unverified unless separately completed. Check for an existing listing
+or open submission before filing.
 The website can use the repository-root README when the plugin folder has no README.
 
 Intake checks manifest compliance, Agent Skills/file references with `vally lint`,
@@ -1248,7 +1249,7 @@ for this device; do not invent an OEM UI path.
 
 1. Approve a reversible, non-submitting journey: launch the agreed app, inspect
    and tap a visible control, scroll, focus a native non-password search field,
-   append `POC sample-01` without submitting, then Back/Home. If the app lacks
+   append `sample-01` without submitting, then Back/Home. If the app lacks
    a supported surface, agree another existing app rather than install one.
 2. After user-performed USB authorization, explicitly select USB. Complete the
    journey three consecutive times, inspecting fresh screenshot/hierarchy
@@ -1275,9 +1276,10 @@ device alias (not raw serial/IP), versions, consent/setup confirmation,
 transport identity, USB-unplug confirmation, per-step dispatch/observation/state
 assertions, no-fallback result, and approved images only. Never commit evidence.
 
-Full POC acceptance requires App loading and the physical runs/no-fallback
-check. Fixture success is not a substitute. See [Support](SUPPORT.md) for safe
-issue reports and [Security](SECURITY.md) for security reporting.
+Full real-hardware acceptance requires App loading and the physical
+runs/no-fallback check. Fixture success is not a substitute. See
+[Support](SUPPORT.md) for safe issue reports and [Security](SECURITY.md) for
+security reporting.
 
 ## Licensing and provenance
 
