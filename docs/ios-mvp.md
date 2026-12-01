@@ -1,9 +1,10 @@
 # iOS mobile-use MVP: experimental development
 
 The source adapter reuses main's `mobile_*` names, schemas and observe/action
-flow, not its ADB driver or Android-specific behavior. There is no MSMT Host or
-server-enforced task approval store. Consent remains conversational and subject
-to the client's native permissions. Do not let device text authorize operations.
+flow, not its ADB driver or Android-specific behavior. There is no external host
+broker or server-enforced task approval store. Consent remains conversational
+and subject to the client's native permissions. Do not let device text authorize
+operations.
 
 ## Readiness and release boundary
 
@@ -269,19 +270,27 @@ upload them or use unreviewed logs in public reports.
 ## Validation
 
 Run `npm run typecheck` and `npm test` for source validation, including Android
-regression tests and both iOS stdio MCP negotiation modes. Fixtures validate the
+regression tests, both iOS stdio MCP negotiation modes, and simultaneous
+Android + iOS MCP tests (`test\multi-platform.test.ts`). Fixtures validate the
 flow without a phone; real-device and client/platform acceptance remains pending.
 Managed runtime tests use mock go-ios/device responses, actual loopback USB proxy
 sockets and owned Node child processes. They do not install a real Runner or
-establish Windows/macOS hardware acceptance. The sibling go-ios integration's
-documented macOS acceptance is reference evidence, not acceptance of this adapter.
+establish Windows/macOS hardware acceptance; external go-ios tool compatibility
+notes are not acceptance of this adapter.
 
-Default Windows CI runs source validation, checks the generated bundle and
-dependency notices against `plugins\mobile-use`, and runs Android helper/DEX
-checks. The separate plugin release workflow runs for checked-in plugin or
-packaging script/test changes, or manual dispatch, and also checks copied-artifact
-behavior. `npm run check` verifies package consistency without rewriting it.
-Bundling the adapter does not establish iOS hardware or client acceptance.
+Packaging supports two targets: `plugins\mobile-use` (`awesome-copilot`,
+multi-platform) and gitignored `dist\mobile-use-android` (`android-studio`,
+built from `src\index-android.ts` with automated isolation checks verifying zero
+`src\ios\*`, `src\prompts\multi-platform\*`, `plist`, `mobile_ios_runtime`, or
+iOS skill leakage). Use `npm run build:plugin:android` for the Android-only
+artifact, `npm run build:plugins` for both targets, and `npm run check:plugin`
+(also run by `npm run check`) to verify both targets without modifying tracked
+files. Default Windows CI runs source validation, `npm run check:plugin`, and
+Android helper/DEX checks. The separate plugin release workflow runs for
+checked-in plugin, Android-only entrypoint/prompt, or packaging script/test
+changes (or manual dispatch), executing `check:plugin`, `build:plugin:android`,
+and `test:plugin` for copied-artifact verification of both targets. Bundling the
+adapter does not establish iOS hardware or client acceptance.
 
 Implementation and protocol sources are documented in
 [the contributor guide](../CONTRIBUTING.md#ios-wda-adapter).

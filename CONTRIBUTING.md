@@ -6,17 +6,32 @@ boundaries, start with the [README](README.md).
 
 ## Development prerequisites
 
-Use Windows, a maintained Node.js release (**22.2.0** minimum; Node 24 LTS
-recommended), and npm. Automated checks do not require ADB or a connected phone.
+Use Windows, macOS, or Linux with a maintained Node.js release (**22.2.0**
+minimum; Node 24 LTS recommended) and npm (default CI runs on `windows-latest`).
+Automated checks do not require ADB or a connected phone.
 Real-hardware checks additionally require the prerequisites and user-performed
 setup in the README, plus specific consent for the device and task.
 
 ## Build and check the plugin
 
-The checked-in plugin package is the build target. Regenerate it after changes
-that affect the bundle or notices, then run the checks:
+`scripts\build-plugin.mjs` supports two plugin packaging targets:
 
-From the repository directory in PowerShell:
+- `awesome-copilot` (default): updates the tracked multi-platform plugin in
+  `plugins\mobile-use`, bundling `src\index.ts` (via shared `src\stdio-server.ts`)
+  for all 13 multi-platform tools.
+- `android-studio`: builds an isolated Android-only plugin artifact in
+  gitignored `dist\mobile-use-android`, bundling `src\index-android.ts` (via
+  `src\stdio-server.ts`) for the 12 Android tools, packaging
+  `src\prompts\android\SKILL.md` with `references\screen-recording.md`, and
+  excluding `src\ios\*`, `src\prompts\multi-platform\*`,
+  `src\multi-platform-service.ts`, `src\service-factory.ts`, `src\tools.ts`,
+  `plist`, and `references\ios-setup.md` while retaining `"name": "mobile-use"`
+  so a marketplace installation overrides a host-bundled copy.
+
+Regenerate `plugins\mobile-use` after changes that affect the tracked bundle or
+notices, then run the checks:
+
+From the repository directory:
 
 ```powershell
 npm ci --ignore-scripts --no-audit --no-fund
@@ -24,45 +39,86 @@ npm run build:plugin
 npm run check
 ```
 
-`check` typechecks, runs no-phone tests, verifies that `plugins\mobile-use`
-matches a fresh build without rewriting it, and tests the packaged server.
-Commit any generated package changes along with their source changes.
-The default Windows workflow verifies this consistency on Node 22 and 24 and
+To build both targets locally (`plugins\mobile-use` and gitignored
+`dist\mobile-use-android`), run `npm run build:plugins`; to build only the
+Android-only target, run `npm run build:plugin:android`.
+
+`check` typechecks, runs no-phone tests, verifies both build targets without
+rewriting tracked files (`plugins\mobile-use` against a fresh in-memory build
+and `android-studio` built and verified in a temporary directory), and tests
+copied-artifact MCP behavior for both targets.
+Commit any generated `plugins\mobile-use` changes along with their source
+changes (`dist\mobile-use-android` stays gitignored).
+The default Windows CI workflow verifies these checks on Node 22 and 24 and
 retains the Android helper/DEX checks.
 
-The separate `plugin-release.yml` workflow runs on checked-in plugin package or
-packaging script/test changes in PRs and pushes to main, or through manual dispatch.
-It verifies consistency and copied-artifact behavior on Node 22 and 24; it does
-not publish a marketplace release. Keep the always-running source/helper checks
-required. Do not make the path-filtered release workflow required for every PR.
+The separate `plugin-release.yml` workflow runs on checked-in plugin,
+Android-only entrypoint/prompt, or packaging script/test changes in PRs and
+pushes to main, or through manual dispatch.
+It verifies both targets (`check:plugin`), builds the Android-only artifact
+(`build:plugin:android`), and tests copied-artifact behavior (`test:plugin`) on
+Node 22 and 24; it does not publish a marketplace release. Keep the
+always-running source/helper checks required. Do not make the path-filtered
+release workflow required for every PR.
 
 | Command | Purpose |
 | --- | --- |
 | `npm run typecheck` | Typecheck without emitting files. |
 | `npm test` | Compile and run the TypeScript no-phone tests. |
-| `npm run build:plugin` | Regenerate the plugin server and licensing files in `plugins\mobile-use`, preserving authored manifests, assets, and skills. |
-| `npm run build:marketplace` | Alias for `build:plugin`; produces the same tracked package. |
-| `npm run check:plugin` | Compare the package with a fresh in-memory build without changing files. |
-| `npm run test:plugin` | Check package consistency and copied-artifact protocol behavior. |
-| `npm run check` | Run typechecking, source tests, package consistency and plugin tests. |
+| `npm run build:plugin` | Regenerate the multi-platform server and licensing files in `plugins\mobile-use` (`awesome-copilot` target), preserving authored manifests, assets, and skills. |
+| `npm run build:plugin:android` | Build the isolated Android-only plugin artifact in gitignored `dist\mobile-use-android` (`android-studio` target). |
+| `npm run build:plugins` | Build both `plugins\mobile-use` (`awesome-copilot`) and `dist\mobile-use-android` (`android-studio`). |
+| `npm run build:marketplace` | Alias for `build:plugin`; produces the same tracked `plugins\mobile-use` package. |
+| `npm run check:plugin` | Verify both targets without modifying tracked files: compare `plugins\mobile-use` with a fresh in-memory build and build/verify `android-studio` in a temporary directory. |
+| `npm run test:plugin` | Check package consistency, Android-only isolation gates, and copied-artifact MCP behavior for both targets. |
+| `npm run check` | Run typechecking, source tests, dual-target package verification, and plugin tests. |
 | `npm run test:gestures` | Test the Java helper's injection and timing logic with Android stubs; requires a JDK. |
 | `npm run build:gestures` | Rebuild the embedded gesture DEX; requires JDK 21, Android SDK platform 35, and build-tools 35.0.0. |
 | `npm run test:text` | Test the Java Unicode helper, field guards, append/readback and cleanup using Android stubs; requires a JDK. |
 | `npm run build:text` | Rebuild the embedded text DEX, including nested classes; uses the same SDK/JDK prerequisites as the gesture helper. |
 
-The artifact includes `plugin.json`, `mcp.json`, `assets\mobile-use.png`,
-`skills\mobile-use\SKILL.md`, `server\index.mjs`, and license notices. Runtime
-dependencies are bundled; its launcher is `node`, not a download-on-launch
-npm/npx command.
+`scripts\build-plugin.mjs` accepts these CLI flags directly:
 
-`plugins\mobile-use` is the single authored plugin directory: edit `plugin.json`,
-`mcp.json`, `assets`, and `skills` (`SKILL.md` and `references\`) there. Runtime
-MCP server prompts, tool descriptions, and setup remediation live in dedicated
-source modules under `src\prompts\` (`android`, `ios`, `multi-platform`, and
-`shared`). Both build commands replace only `server`, `LICENSE`, and
-`THIRD_PARTY_NOTICES` in `plugins\mobile-use`, and remove the legacy generated
-`licenses` folder. Dependency license texts are consolidated in
-`THIRD_PARTY_NOTICES`; source audit records stay under `third_party\npm-licenses`.
+- `--target awesome-copilot|android-studio|all` — select which target(s) to
+  build or verify (defaults to `awesome-copilot` for builds and `all` with
+  `--check`).
+- `--out-dir <path>` — write a single target's complete artifact to a validated
+  output directory outside tracked source/plugin paths (cannot be combined with
+  `--check` or `--target all`).
+- `--check` — run verification without modifying tracked files.
+- `--marketplace` — alias for `--target awesome-copilot` (cannot be combined
+  with `--target`).
+
+Each target artifact includes `plugin.json`, `mcp.json`,
+`assets\mobile-use.png`, `skills\mobile-use\SKILL.md`,
+`skills\mobile-use\references\screen-recording.md` (plus
+`references\ios-setup.md` in `awesome-copilot`), `server\index.mjs`, `LICENSE`,
+and `THIRD_PARTY_NOTICES`. Runtime dependencies are bundled; its launcher is
+`node`, not a download-on-launch npm/npx command.
+
+`plugins\mobile-use` is the tracked authored directory for the multi-platform
+(`awesome-copilot`) plugin: edit `plugin.json`, `mcp.json`, `assets`, and
+multi-platform `skills` (`SKILL.md` and `references\`) there. Runtime MCP
+server prompts, tool descriptions, setup remediation, and the Android-only
+skill source live under `src\prompts\`:
+
+- `src\prompts\contracts.ts` — typed prompt-pack interfaces and `joinPrompt`.
+- `src\prompts\index.ts` — barrel re-exports.
+- `src\prompts\android\` — Android-only `consent.ts`, `instructions.ts`,
+  `setup.ts`, `tools.ts`, and `SKILL.md` (packaged by the `android-studio`
+  target).
+- `src\prompts\multi-platform\` — multi-platform `instructions.ts`, `setup.ts`,
+  `tools.ts`, `ios-instructions.ts`, `ios-setup.ts`, and `ios-tools.ts`.
+
+For `plugins\mobile-use`, `build:plugin`, `build:marketplace`, and the
+`awesome-copilot` half of `build:plugins` replace only `server`, `LICENSE`, and
+`THIRD_PARTY_NOTICES`, and remove the legacy generated `licenses` folder.
+For `android-studio`, `scripts\build-plugin.mjs` inspects the `esbuild`
+metafile and generated files to fail the build if any `src/ios/*`,
+`src/prompts/multi-platform/*`, multi-platform server/router, `plist`, or iOS
+copy leaks into `dist\mobile-use-android`. Dependency license texts are
+consolidated in `THIRD_PARTY_NOTICES` (excluding `plist` and iOS-only notices
+in `android-studio`); source audit records stay under `third_party\npm-licenses`.
 Do not edit generated assets by hand.
 
 The checked-in `src\gesture-helper-data.ts` embeds the gesture DEX and its
@@ -124,11 +180,11 @@ metadata/skills and generated runtime/license assets live together in
    The main `SKILL.md` must stay within the intake's 500-line limit; detailed
    guidance lives in its linked references (`references\screen-recording.md` and
    `references\ios-setup.md`).
-4. From a clean checkout of the candidate commit on Windows, install
-   `plugins\mobile-use` using the README command, without building it. Confirm
-   the skill and thirteen multi-platform tools load in Copilot. Follow the
-   real-hardware acceptance runbook separately; an install smoke test does not
-   establish phone compatibility.
+4. From a clean checkout of the candidate commit on a supported host OS
+   (Windows, macOS, or Linux), install `plugins\mobile-use` using the README
+   command, without building it. Confirm the skill and thirteen multi-platform
+   tools load in Copilot. Follow the real-hardware acceptance runbook
+   separately; an install smoke test does not establish phone compatibility.
 5. Merge the preparation PR and record the full 40-character commit SHA containing
    the package. Optionally create a release tag, such as `v0.1.0`, at that commit.
    When submitting both, verify the tag's commit with
@@ -155,10 +211,13 @@ Do not open an initial PR that directly edits `plugins/external.json`.
 | Author name / URL | `Microsoft` / `https://github.com/microsoft` |
 | Keywords | `android`, `adb`, `physical-devices`, `mobile-use` |
 
-Explain Windows-only support, Node.js and Platform-Tools prerequisites, the local
-bundled stdio server, permission boundaries, and experimental status in the reviewer
-notes. State that paired-wireless acceptance remains unverified unless separately
-completed. Check for an existing listing or open submission before filing.
+Explain cross-OS Android support (Windows, macOS, and Linux, noting that
+real-device USB verification so far covers Windows with an Android 11 phone),
+Node.js and Platform-Tools prerequisites, the local bundled stdio server,
+permission boundaries, and experimental status (including that the bundled iOS
+adapter remains experimental and unaccepted) in the reviewer notes. State that
+paired-wireless acceptance remains unverified unless separately completed. Check
+for an existing listing or open submission before filing.
 The website can use the repository-root README when the plugin folder has no README.
 
 Intake checks manifest compliance, Agent Skills/file references with `vally lint`,
@@ -183,13 +242,16 @@ feedback and the marketplace's six-month re-review process.
 ## iOS WDA adapter
 
 The checked-in `plugins\mobile-use` bundle runs the unified 13-tool
-multi-platform server (`src\index.ts` -> `MultiPlatformMobileService` +
-`createMobileUseServer`), coordinating Android and iOS together (with passive
-USB iOS discovery and optional `MOBILE_USE_WDA_URL` coexistence). However, the
-iOS adapter remains experimental and is not yet an accepted plugin capability
-while WDA personal signing/onboarding, device bring-up and real-hardware
-acceptance are incomplete; an isolated 12-tool Android-only server contract
-lives in `src\tools-android.ts`. See
+multi-platform server (`src\index.ts` via `src\stdio-server.ts` ->
+`MultiPlatformMobileService` + `createMobileUseServer`), coordinating Android
+and iOS together (with passive USB iOS discovery and optional
+`MOBILE_USE_WDA_URL` coexistence). However, the iOS adapter remains
+experimental and is not yet an accepted plugin capability while WDA personal
+signing/onboarding, device bring-up and real-hardware acceptance are
+incomplete; an isolated 12-tool Android-only server lives in
+`src\index-android.ts` (wired through `src\stdio-server.ts` and
+`src\tools-android.ts`) and builds cleanly via the `android-studio` target
+(`npm run build:plugin:android` -> `dist\mobile-use-android`). See
 [iOS MVP status and development setup](docs/ios-mvp.md).
 
 `src\service-factory.ts` constructs `MultiPlatformMobileService` (`src\multi-platform-service.ts`), coordinating concurrent Android (`MobileUseService`) and iOS (`IosMobileUseService`) target sessions in the same server process. `selectDevice` routes `ios:*` endpoints to iOS and all other endpoints to Android, tracking `targetToken` ownership in O(1) across active and bounded-FIFO retired tokens (`STALE_TARGET` vs. `TRANSPORT_LOST`). `doctor` and `listDevices` query both platforms in parallel (with optional per-call `platform` filtering) and succeed whenever at least one queried platform is available. Android selection deduplicates by endpoint or matching non-null `hardwareSerial`, retiring only the re-selected physical phone while leaving other active Android and iOS sessions, prepared helpers, and recordings intact.
@@ -255,7 +317,7 @@ A device disconnect is not proof of WDA shutdown; port closure
 is not proof of XCTest quiescence. Retained installation, manual restart and
 non-atomic ownership checks are intentional; never silently retry installation,
 reuse foreign listeners or steal stale locks. Lifecycle and transport patterns
-reference the sibling go-ios integration, not its older MCP/WDA UI implementation.
+follow official go-ios v1.3.2 CLI and usbmux contracts directly.
 The usbmux result-code contract is described in the
 [libusbmuxd protocol header](https://github.com/libimobiledevice/libusbmuxd/blob/master/include/usbmuxd-proto.h);
 only `RESULT_CONNREFUSED` is accepted as port-closure evidence.
@@ -304,13 +366,16 @@ particularly session/response envelopes, device/screen metadata, XML source,
 element find/value/hittability and W3C actions. No WDA source, binary, signing
 material or third-party iOS implementation is bundled.
 
-`test\ios.test.ts` covers adapter state/guards/failure semantics and
+`test\ios.test.ts` covers adapter state/guards/failure semantics,
 `test\ios-tools.test.ts` exercises the actual stdio entry point over both MCP
-protocol modes, using a local synthetic WDA. Run `npm run typecheck` and
-`npm test` for source validation; CI also checks the tracked plugin against a
-fresh bundle and dependency notices. `npm run check` includes that consistency
-check and packaged-server tests. Bundling is not evidence of iOS hardware or
-installed-client acceptance.
+protocol modes using a local synthetic WDA, and `test\multi-platform.test.ts`
+exercises simultaneous Android + iOS discovery, routing, interleaved input,
+session isolation, and partial availability over MCP. Run `npm run typecheck`
+and `npm test` for source validation; CI also verifies both the tracked
+`plugins\mobile-use` bundle and the isolated `android-studio` target against
+fresh builds and dependency notices. `npm run check` includes that dual-target
+consistency check and packaged-server tests. Bundling is not evidence of iOS
+hardware or installed-client acceptance.
 
 Hardware acceptance is still pending: verify signing/trust outside the adapter,
 physical-device identity, screenshot
@@ -441,11 +506,13 @@ but do not count as selectable. Selection still qualifies hardware and wireless
 evidence; discovery and startup never select or authorize screen access.
 
 The selected identity includes physical serial evidence when available, otherwise
-`null`. Every device command uses the selected ADB transport ID. A disconnect,
-observed server restart, or new selection invalidates tokens/references. The
-single-endpoint rule does not authorize automatic reselection after transport
-loss or server restart. There is **no endpoint fallback**, including to another
-connection to the same phone.
+`null`. Every device command uses the selected ADB transport ID. Selecting a
+different physical device issues an independent concurrent `targetToken` without
+disturbing other active selections; a disconnect, observed server restart, or
+re-selecting the same physical device invalidates only the affected
+tokens/references. The single-endpoint rule does not authorize automatic
+reselection after transport loss or server restart. There is **no endpoint
+fallback**, including to another connection to the same phone.
 
 ### Screen recording
 
@@ -1167,10 +1234,10 @@ diagnostics to 2 MiB, and package-state diagnostics to 1 MiB. Raw app diagnostic
 are not returned or saved. App package inventories/foreground metadata can
 also be sensitive and should be requested only for the authorized task.
 
-One server serializes its actions, but there is no cross-process device lock:
-use one controller per phone. Disabling/unloading the plugin stops its bounded
-command helpers/monitor and clears selection, not the shared ADB server or
-the phone's debugging trust.
+One server serializes actions per selected device, but there is no
+cross-process device lock: use one controller per phone. Disabling/unloading
+the plugin stops its bounded command helpers/monitor and clears selection, not
+the shared ADB server or the phone's debugging trust.
 
 ## Real-hardware acceptance runbook
 
