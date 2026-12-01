@@ -1,19 +1,21 @@
 # mobile-use
 
-Use GitHub Copilot to observe and interact with a **real Android 11+ phone or
-tablet** from Windows, macOS, or Linux, over USB or modern paired wireless ADB.
+Use GitHub Copilot to observe and interact with **real Android 11+ phones or
+tablets** from Windows, macOS, or Linux, over USB or modern paired wireless ADB.
 
 Read screens or UI text, tap and swipe, enter text, manage apps, and record
-silent screen videos on a selected device.
+silent screen videos on one or more selected real devices concurrently.
 
-An **experimental iOS 17+ adapter** is included but not yet supported. Personal
-signing and real-device acceptance remain pending; see the
-[iOS MVP status](docs/ios-mvp.md).
+The checked-in `plugins/mobile-use` package runs the unified multi-platform
+runtime out of the box without platform-switching configuration. An
+**iOS 17+ adapter (experimental preview)** is included alongside Android;
+personal signing and real-device acceptance remain pending (see the
+[iOS MVP status](docs/ios-mvp.md)).
 
-**Experimental:** this is a proof of concept, not a released or
-production-supported product. USB workflows, including screen recording, have
-been tested on one Android 11 phone. Paired-wireless acceptance remains
-**unverified**.
+`mobile-use` is onboarding to the Awesome Copilot marketplace and will also be
+integrated into Android Studio. USB workflows, including screen recording, have
+been verified on real Android hardware; paired-wireless workflows remain
+unverified.
 
 ## Requirements
 
@@ -31,8 +33,8 @@ device `udev` permissions.
 
 ## Install the plugin
 
-The Awesome Copilot marketplace listing is not available yet. A prebuilt plugin
-is checked into this repository; from a checkout, run:
+Until the Awesome Copilot marketplace listing is live, install the checked-in
+prebuilt plugin from a checkout:
 
 ```powershell
 # PowerShell
@@ -71,7 +73,9 @@ you through the next missing step.
    in your own terminal. Only modern paired wireless is supported.
 4. Ask Copilot to use your phone for a task. With one selectable connection it
    proceeds without a selection question; with several, choose the exact USB
-   or wireless endpoint unless your choice is already clear.
+   or wireless endpoint unless your choice is already clear. You can select
+   multiple real devices concurrently in one session—each selected device keeps
+   its own isolated target token, observations, and screen recording.
 
 You perform settings changes, debugging authorization, and pairing yourself.
 Enter passwords and pairing codes only on the phone or in the local ADB prompt,
@@ -112,9 +116,9 @@ compatibility.
 
 Use approved, non-sensitive content and respect Copilot's permission prompts.
 Installation and debugging trust are **not** permission to control a phone.
-Do not use this POC to submit messages or forms, make purchases, change settings
-or accounts, grant permissions, or enter credentials. Authenticate manually;
-never expose authentication screens or bypass device policy.
+Do not use `mobile-use` to submit messages or forms, make purchases, change
+settings or accounts, grant permissions, or enter credentials. Authenticate
+manually; never expose authentication screens or bypass device policy.
 
 Screenshots, UI text, and app metadata may be processed by Copilot's configured
 model service. Screenshot-free observation still exposes UI text. Saving

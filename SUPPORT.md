@@ -2,16 +2,17 @@
 
 ## How to file issues and get help  
 
-This is an experimental Windows/Android real-device POC with a fixture-validated
-iOS/WDA adapter in development and best-effort GitHub issue
-support, not a production-supported Microsoft product. Search
+`mobile-use` is a Copilot plugin for real Android devices (Windows, macOS, and
+Linux), currently onboarding to Awesome Copilot and planned for Android Studio
+integration, with an experimental fixture-validated iOS/WDA adapter in
+development. Issue support is provided on a best-effort basis via GitHub. Search
 [existing issues](https://github.com/microsoft/mobile-use/issues) before opening
 a bug, question, or feature request. Follow the [README](README.md) for supported
 scope and setup boundaries, and the
 [contributor guide](CONTRIBUTING.md#real-hardware-acceptance-runbook) for hardware
 validation instructions.
 
-Include the plugin version, Windows/Node/Copilot App/CLI/Platform-Tools versions,
+Include the plugin version, host OS/Node/Copilot App/CLI/Platform-Tools versions,
 Android version/build, selected transport kind, stable tool error code, expected
 versus actual behavior, and whether the reproduction used fixtures or real
 hardware. Use a device alias and sanitized steps. Distinguish failed discovery

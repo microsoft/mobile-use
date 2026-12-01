@@ -298,7 +298,7 @@ export function resolveAdbExecutable(
   if (platform !== "win32" && platform !== "darwin" && platform !== "linux") {
     throw new MobileUseError(
       "UNSUPPORTED_HOST",
-      "The POC supports Windows, macOS, and Linux hosts only.",
+      "mobile-use supports Windows, macOS, and Linux hosts only.",
       "Use a Windows, macOS, or Linux host.",
     );
   }
@@ -420,7 +420,7 @@ export const executeCommand: CommandRunner = (executable, args, options) => new 
       message = "The ADB operation was cancelled.";
     } else if (error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
       code = "ADB_OUTPUT_LIMIT";
-      message = "ADB output exceeded the POC's bounded buffer.";
+      message = "ADB output exceeded the bounded buffer limit.";
     } else if (error.killed) {
       code = "ADB_TIMEOUT";
       message = "The ADB operation exceeded its command deadline.";
@@ -502,7 +502,7 @@ export class AdbClient implements AdbConnection {
     ) {
       throw new MobileUseError(
         "ADB_CONFIG_UNSUPPORTED",
-        "The POC requires the local ADB server on port 5037.",
+        "mobile-use requires the local ADB server on port 5037.",
         "Use the default local server. Remote or non-default server overrides are not supported.",
       );
     }
@@ -541,7 +541,7 @@ function transportKind(serial: string, fields: readonly string[]): TransportKind
 
 export function parseDeviceList(output: string, requireHeader = true): DeviceEndpoint[] {
   if (Buffer.byteLength(output) > 512 * 1024) {
-    throw new MobileUseError("INVALID_DEVICE_LIST", "The ADB inventory exceeds the POC's size limit.", "Use a bounded local device inventory.");
+    throw new MobileUseError("INVALID_DEVICE_LIST", "The ADB inventory exceeds the size limit.", "Use a bounded local device inventory.");
   }
   const lines = output.trim().split("\n").map((line) => line.trim()).filter(Boolean);
   if (requireHeader && lines.shift() !== "List of devices attached") {
@@ -560,7 +560,7 @@ export function parseDeviceList(output: string, requireHeader = true): DeviceEnd
       throw new MobileUseError("INVALID_DEVICE_LIST", "The ADB inventory is malformed or ambiguous.", "Refresh the device inventory.");
     }
     if (endpointId.length > 512 || state.length > 32 || devices.length >= 256) {
-      throw new MobileUseError("INVALID_DEVICE_LIST", "The ADB inventory exceeds the POC's endpoint limits.", "Use a bounded local device inventory.");
+      throw new MobileUseError("INVALID_DEVICE_LIST", "The ADB inventory exceeds the endpoint limits.", "Use a bounded local device inventory.");
     }
     // ADB appends the authoritative ID last; product/device values can contain the same text.
     const finalField = columns.at(-1);
@@ -579,7 +579,7 @@ export function parseDeviceList(output: string, requireHeader = true): DeviceEnd
     let reason: string | null = null;
     if (state !== "device") reason = `ADB state: ${state}. User setup or recovery is required.`;
     else if (!transportId) reason = "No exact transport ID; update Platform-Tools before selection.";
-    else if (kind === "emulator") reason = "Emulators are outside this physical-device POC.";
+    else if (kind === "emulator") reason = "Emulators are not supported; only physical devices can be selected.";
     else if (kind === "unknown") reason = "Transport kind is unknown and cannot be selected safely.";
     else if (kind === "network" || kind === "paired-wireless") reason = "Modern Wireless debugging will be verified on selection.";
     devices.push({

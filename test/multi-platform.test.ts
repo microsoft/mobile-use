@@ -18,7 +18,7 @@ import {
 import { createMobileService } from "../src/service-factory.js";
 import { createMobileUseServer } from "../src/tools.js";
 import { createAndroidMobileUseServer } from "../src/tools-android.js";
-import { editField, FakeAdb, FakeMonitors, hasCode, hierarchy, procNetTcpFixture, USB, USB_LINE } from "./helpers.js";
+import { editField, FakeAdb, FakeMonitors, hasCode, hierarchy, node, procNetTcpFixture, USB, USB_LINE } from "./helpers.js";
 import { createIosFixture } from "./ios-fixture.js";
 import { IOS_ENDPOINT, runtimeFixture, waitRuntimeState } from "./ios-runtime-fixture.js";
 
@@ -798,4 +798,265 @@ test("createAndroidMobileUseServer exposes strict 12-tool Android surface with z
     assert.doesNotMatch(input, /(?:^|\/)src\/multi-platform-service\.ts$/, `unexpected multi-platform router in Android tool graph: ${input}`);
     assert.doesNotMatch(input, /(?:^|\/)node_modules\/plist\//, `unexpected plist dependency in Android tool graph: ${input}`);
   }
+});
+
+test("interleaved mobile_tap and mobile_input_text across simultaneous Android and iOS targetTokens stay isolated", async (t) => {
+  const adb = new FakeAdb();
+  adb.inventory = `List of devices attached\n${USB_LINE}\n`;
+  adb.xml = hierarchy(node() + editField());
+  const iosHttp = await createIosFixture();
+  const androidService = new MobileUseService(adb, new FakeMonitors(adb).factory);
+  const iosService = new IosMobileUseService(iosHttp.url);
+  const multiService = new MultiPlatformMobileService(androidService, iosService, {
+    hasExplicitIosConfig: true,
+  });
+  const server = createMobileUseServer(multiService);
+  const client = new Client({ name: "multi-platform-interleaved-input", version: "0.1.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  t.after(async () => {
+    await client.close();
+    await server.close();
+    await multiService.stop();
+    await iosHttp.close();
+  });
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+
+  const listed = payload(await client.callTool({ name: "mobile_list_devices", arguments: {} }));
+  const devices = listed.devices;
+  assert.ok(Array.isArray(devices));
+  const androidDevice = devices.find((device) => isRecord(device) && device.platform === "android");
+  const iosDevice = devices.find((device) => isRecord(device) && device.platform === "ios");
+  assert.ok(isRecord(androidDevice) && typeof androidDevice.endpointId === "string");
+  assert.ok(isRecord(iosDevice) && typeof iosDevice.endpointId === "string");
+
+  const tokenA = payload(await client.callTool({
+    name: "mobile_select_device",
+    arguments: { endpointId: androidDevice.endpointId },
+  })).targetToken;
+  const tokenI = payload(await client.callTool({
+    name: "mobile_select_device",
+    arguments: { endpointId: iosDevice.endpointId },
+  })).targetToken;
+  assert.equal(typeof tokenA, "string");
+  assert.equal(typeof tokenI, "string");
+  assert.notEqual(tokenA, tokenI);
+
+  const observe = async (targetToken: string) => {
+    const res = await client.callTool({
+      name: "mobile_observe",
+      arguments: { targetToken, includeScreenshot: false },
+    });
+    assert.equal(res.isError, undefined);
+    const body = payload(res).observation;
+    assert.ok(isRecord(body));
+    assert.equal(typeof body.observationId, "string");
+    assert.ok(Array.isArray(body.elements));
+    return body as { observationId: string; targetToken: string; elements: Array<Record<string, unknown>> };
+  };
+
+  const obsA1 = await observe(tokenA as string);
+  const obsI1 = await observe(tokenI as string);
+  const androidButton = obsA1.elements.find((element) => element.resourceId === "example.poc:id/demo");
+  const iosButton = obsI1.elements.find((element) => element.resourceId === "button");
+  assert.ok(androidButton && typeof androidButton.ref === "string");
+  assert.ok(iosButton && typeof iosButton.ref === "string");
+
+  const countWdaActions = () => iosHttp.calls.filter((call) => call.path.endsWith("/actions")).length;
+  const countWdaValues = () => iosHttp.calls.filter((call) => call.path.endsWith("/value")).length;
+  const errorCode = (res: Awaited<ReturnType<Client["callTool"]>>) =>
+    (payload(res).error as { code?: string } | undefined)?.code;
+
+  // 1. Tap on Android; verify ADB routing, refreshed Android observation, and untouched iOS fixture/observation
+  const androidTap = await client.callTool({
+    name: "mobile_tap",
+    arguments: {
+      targetToken: tokenA,
+      action: { kind: "tap", observationId: obsA1.observationId, target: { elementRef: androidButton.ref } },
+    },
+  });
+  assert.equal(androidTap.isError, undefined);
+  const afterAndroidTap = payload(androidTap).after;
+  assert.ok(isRecord(afterAndroidTap) && typeof afterAndroidTap.observationId === "string");
+  assert.equal(afterAndroidTap.targetToken, tokenA);
+  assert.notEqual(afterAndroidTap.observationId, obsA1.observationId);
+  assert.equal(adb.inputs.length, 1);
+  assert.deepEqual(adb.inputs[0]?.args, ["-t", "7", "shell", "input", "tap", "24", "18"]);
+  assert.equal(countWdaActions(), 0);
+  assert.equal(countWdaValues(), 0);
+
+  // 2. Tap on iOS using obsI1 captured before the Android tap; verify WDA routing and untouched Android state
+  const iosTap = await client.callTool({
+    name: "mobile_tap",
+    arguments: {
+      targetToken: tokenI,
+      action: { kind: "tap", observationId: obsI1.observationId, target: { elementRef: iosButton.ref } },
+    },
+  });
+  assert.equal(iosTap.isError, undefined);
+  const afterIosTap = payload(iosTap).after;
+  assert.ok(isRecord(afterIosTap) && typeof afterIosTap.observationId === "string");
+  assert.equal(afterIosTap.platform, "ios");
+  assert.equal(afterIosTap.targetToken, tokenI);
+  assert.notEqual(afterIosTap.observationId, obsI1.observationId);
+  assert.equal(countWdaActions(), 1);
+  assert.equal(adb.inputs.length, 1);
+
+  // 3. Interleave native Unicode text input on iOS (no helper prep) using its refreshed observation
+  const iosType1 = await client.callTool({
+    name: "mobile_input_text",
+    arguments: {
+      targetToken: tokenI,
+      action: { kind: "type_text", observationId: afterIosTap.observationId, text: "café🙂" },
+    },
+  });
+  assert.equal(iosType1.isError, undefined);
+  const afterIosType1 = payload(iosType1).after;
+  assert.ok(isRecord(afterIosType1) && typeof afterIosType1.observationId === "string");
+  assert.notEqual(afterIosType1.observationId, afterIosTap.observationId);
+  assert.equal(iosHttp.state.value, "safecafé🙂");
+  assert.equal(countWdaValues(), 1);
+  assert.equal(adb.inputs.length, 1);
+
+  // 4. Interleave ASCII text input on Android using afterAndroidTap captured before both iOS actions
+  const androidType = await client.callTool({
+    name: "mobile_input_text",
+    arguments: {
+      targetToken: tokenA,
+      action: { kind: "type_text", observationId: afterAndroidTap.observationId, text: "hello-1" },
+    },
+  });
+  assert.equal(androidType.isError, undefined);
+  const afterAndroidType = payload(androidType).after;
+  assert.ok(isRecord(afterAndroidType) && typeof afterAndroidType.observationId === "string");
+  assert.notEqual(afterAndroidType.observationId, afterAndroidTap.observationId);
+  assert.equal(adb.inputs.length, 2);
+  assert.deepEqual(adb.inputs[1]?.args, ["-t", "7", "shell", "input", "text", "hello-1"]);
+  assert.equal(iosHttp.state.value, "safecafé🙂");
+  assert.equal(countWdaValues(), 1);
+
+  // 5. Cross-token observation misuse on Android fails with STALE_OBSERVATION and consumes only Android's snapshot
+  const crossTokenTap = await client.callTool({
+    name: "mobile_tap",
+    arguments: {
+      targetToken: tokenA,
+      action: { kind: "tap", observationId: afterIosType1.observationId, target: { elementRef: androidButton.ref } },
+    },
+  });
+  assert.equal(crossTokenTap.isError, true);
+  assert.equal(errorCode(crossTokenTap), "STALE_OBSERVATION");
+
+  // Android's previous observation was consumed by the failed attempt
+  const consumedAndroidObs = await client.callTool({
+    name: "mobile_input_text",
+    arguments: {
+      targetToken: tokenA,
+      action: { kind: "type_text", observationId: afterAndroidType.observationId, text: "stale" },
+    },
+  });
+  assert.equal(consumedAndroidObs.isError, true);
+  assert.equal(errorCode(consumedAndroidObs), "STALE_OBSERVATION");
+
+  // iOS's observation remains intact and usable despite Android's failed attempts
+  const iosType2 = await client.callTool({
+    name: "mobile_input_text",
+    arguments: {
+      targetToken: tokenI,
+      action: { kind: "type_text", observationId: afterIosType1.observationId, text: " ok" },
+    },
+  });
+  assert.equal(iosType2.isError, undefined);
+  const afterIosType2 = payload(iosType2).after;
+  assert.ok(isRecord(afterIosType2) && typeof afterIosType2.observationId === "string");
+  assert.equal(iosHttp.state.value, "safecafé🙂 ok");
+  assert.equal(countWdaValues(), 2);
+
+  // 6. Platform-specific helper gates stay isolated: Android blocks unprepared Unicode & supports gesture prepare,
+  // while iOS rejects prepare with UNSUPPORTED_OPERATION and runs native double_tap without losing its observation
+  const obsA2 = await observe(tokenA as string);
+  const androidUnicodeUnprepared = await client.callTool({
+    name: "mobile_input_text",
+    arguments: {
+      targetToken: tokenA,
+      action: { kind: "type_text", observationId: obsA2.observationId, text: "café" },
+    },
+  });
+  assert.equal(androidUnicodeUnprepared.isError, true);
+  assert.equal(errorCode(androidUnicodeUnprepared), "TEXT_HELPER_NOT_PREPARED");
+
+  const iosPrepareText = await client.callTool({
+    name: "mobile_input_text",
+    arguments: { targetToken: tokenI, action: { kind: "prepare" } },
+  });
+  assert.equal(iosPrepareText.isError, true);
+  assert.equal(errorCode(iosPrepareText), "UNSUPPORTED_OPERATION");
+
+  const iosPrepareTap = await client.callTool({
+    name: "mobile_tap",
+    arguments: { targetToken: tokenI, action: { kind: "prepare" } },
+  });
+  assert.equal(iosPrepareTap.isError, true);
+  assert.equal(errorCode(iosPrepareTap), "UNSUPPORTED_OPERATION");
+
+  const androidPrepareTap = await client.callTool({
+    name: "mobile_tap",
+    arguments: { targetToken: tokenA, action: { kind: "prepare" } },
+  });
+  assert.equal(androidPrepareTap.isError, undefined);
+  assert.equal(payload(androidPrepareTap).status, "prepared");
+
+  // iOS observation afterIosType2 is still valid after Android prepare and iOS rejected prepares
+  const iosDoubleTap = await client.callTool({
+    name: "mobile_tap",
+    arguments: {
+      targetToken: tokenI,
+      action: {
+        kind: "double_tap",
+        observationId: afterIosType2.observationId,
+        target: { elementRef: iosButton.ref },
+        delayMs: 40,
+      },
+    },
+  });
+  assert.equal(iosDoubleTap.isError, undefined);
+  const afterIosDoubleTap = payload(iosDoubleTap).after;
+  assert.ok(isRecord(afterIosDoubleTap) && typeof afterIosDoubleTap.observationId === "string");
+  assert.equal(countWdaActions(), 2);
+
+  // Android prepared double_tap works cleanly while leaving iOS's latest observation intact
+  const obsA3 = await observe(tokenA as string);
+  const androidDoubleTap = await client.callTool({
+    name: "mobile_tap",
+    arguments: {
+      targetToken: tokenA,
+      action: {
+        kind: "double_tap",
+        observationId: obsA3.observationId,
+        target: { elementRef: androidButton.ref },
+        delayMs: 50,
+      },
+    },
+  });
+  assert.equal(androidDoubleTap.isError, undefined);
+  assert.deepEqual(payload(androidDoubleTap).gestureTiming, { requestedDelayMs: 50, actualGapMs: 50 });
+
+  // iOS's afterIosDoubleTap is still valid; reusing old afterIosType2 afterwards fails with STALE_OBSERVATION
+  const iosFinalTap = await client.callTool({
+    name: "mobile_tap",
+    arguments: {
+      targetToken: tokenI,
+      action: { kind: "tap", observationId: afterIosDoubleTap.observationId, target: { elementRef: iosButton.ref } },
+    },
+  });
+  assert.equal(iosFinalTap.isError, undefined);
+  assert.equal(countWdaActions(), 3);
+
+  const staleIosReuse = await client.callTool({
+    name: "mobile_tap",
+    arguments: {
+      targetToken: tokenI,
+      action: { kind: "tap", observationId: afterIosType2.observationId, target: { elementRef: iosButton.ref } },
+    },
+  });
+  assert.equal(staleIosReuse.isError, true);
+  assert.equal(errorCode(staleIosReuse), "STALE_OBSERVATION");
 });

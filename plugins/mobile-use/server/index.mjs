@@ -49797,7 +49797,7 @@ function resolveAdbExecutable(env = process.env, platform = process.platform, fs
   if (platform !== "win32" && platform !== "darwin" && platform !== "linux") {
     throw new MobileUseError(
       "UNSUPPORTED_HOST",
-      "The POC supports Windows, macOS, and Linux hosts only.",
+      "mobile-use supports Windows, macOS, and Linux hosts only.",
       "Use a Windows, macOS, or Linux host."
     );
   }
@@ -49917,7 +49917,7 @@ ${stdout.toString("utf8")}`.toLowerCase();
       message = "The ADB operation was cancelled.";
     } else if (error62.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
       code = "ADB_OUTPUT_LIMIT";
-      message = "ADB output exceeded the POC's bounded buffer.";
+      message = "ADB output exceeded the bounded buffer limit.";
     } else if (error62.killed) {
       code = "ADB_TIMEOUT";
       message = "The ADB operation exceeded its command deadline.";
@@ -49998,7 +49998,7 @@ var AdbClient = class {
     if (socket && socket !== "tcp:127.0.0.1:5037" && socket !== "tcp:localhost:5037" || address && address !== "127.0.0.1" && address !== "localhost" || port && port !== "5037") {
       throw new MobileUseError(
         "ADB_CONFIG_UNSUPPORTED",
-        "The POC requires the local ADB server on port 5037.",
+        "mobile-use requires the local ADB server on port 5037.",
         "Use the default local server. Remote or non-default server overrides are not supported."
       );
     }
@@ -50031,7 +50031,7 @@ function transportKind(serial, fields) {
 }
 function parseDeviceList(output2, requireHeader = true) {
   if (Buffer.byteLength(output2) > 512 * 1024) {
-    throw new MobileUseError("INVALID_DEVICE_LIST", "The ADB inventory exceeds the POC's size limit.", "Use a bounded local device inventory.");
+    throw new MobileUseError("INVALID_DEVICE_LIST", "The ADB inventory exceeds the size limit.", "Use a bounded local device inventory.");
   }
   const lines = output2.trim().split("\n").map((line) => line.trim()).filter(Boolean);
   if (requireHeader && lines.shift() !== "List of devices attached") {
@@ -50048,7 +50048,7 @@ function parseDeviceList(output2, requireHeader = true) {
       throw new MobileUseError("INVALID_DEVICE_LIST", "The ADB inventory is malformed or ambiguous.", "Refresh the device inventory.");
     }
     if (endpointId.length > 512 || state.length > 32 || devices.length >= 256) {
-      throw new MobileUseError("INVALID_DEVICE_LIST", "The ADB inventory exceeds the POC's endpoint limits.", "Use a bounded local device inventory.");
+      throw new MobileUseError("INVALID_DEVICE_LIST", "The ADB inventory exceeds the endpoint limits.", "Use a bounded local device inventory.");
     }
     const finalField = columns.at(-1);
     const transportId = finalField?.startsWith("transport_id:") ? finalField.slice("transport_id:".length) : null;
@@ -50065,7 +50065,7 @@ function parseDeviceList(output2, requireHeader = true) {
     let reason = null;
     if (state !== "device") reason = `ADB state: ${state}. User setup or recovery is required.`;
     else if (!transportId) reason = "No exact transport ID; update Platform-Tools before selection.";
-    else if (kind === "emulator") reason = "Emulators are outside this physical-device POC.";
+    else if (kind === "emulator") reason = "Emulators are not supported; only physical devices can be selected.";
     else if (kind === "unknown") reason = "Transport kind is unknown and cannot be selected safely.";
     else if (kind === "network" || kind === "paired-wireless") reason = "Modern Wireless debugging will be verified on selection.";
     devices.push({
@@ -51502,7 +51502,7 @@ function readPng(image) {
   if (image.length > 5 * 1024 * 1024) {
     throw new MobileUseError(
       "CAPTURE_UNAVAILABLE",
-      "The PNG exceeds the POC's 5 MiB image limit.",
+      "The PNG exceeds the 5 MiB image limit.",
       "Use a simpler non-sensitive screen. The plugin will not change device resolution automatically."
     );
   }
@@ -51894,7 +51894,7 @@ var AndroidBackend = class {
     const output2 = await this.command(["shell", "getprop", name], signal ? { signal } : {});
     const value = output2.toString("utf8").trim();
     if (output2.length > 512 || /[\u0000-\u001f\u007f]/.test(value)) {
-      throw new MobileUseError("DEVICE_METADATA_UNAVAILABLE", "A device property is malformed or exceeds the POC's limit.", "Check the selected device's build and authorization.");
+      throw new MobileUseError("DEVICE_METADATA_UNAVAILABLE", "A device property is malformed or exceeds the size limit.", "Check the selected device's build and authorization.");
     }
     return value;
   }
@@ -51913,7 +51913,7 @@ var AndroidBackend = class {
     }
     const value = output2.toString("utf8").trim();
     if (output2.length > 512 || /[\u0000-\u001f\u007f]/.test(value)) {
-      throw new MobileUseError("DEVICE_METADATA_UNAVAILABLE", "A device setting is malformed or exceeds the POC's limit.", "Check the selected device's build and authorization.");
+      throw new MobileUseError("DEVICE_METADATA_UNAVAILABLE", "A device setting is malformed or exceeds the size limit.", "Check the selected device's build and authorization.");
     }
     return value;
   }
