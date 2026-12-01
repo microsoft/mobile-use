@@ -1,6 +1,6 @@
 ---
 name: mobile-use
-description: Set up and use mobile-use with physical Android 11+ and iOS 17+ phones or tablets. Guide Android Platform-Tools or iOS WebDriverAgent setup; then observe and interact with selected devices, manage apps, and record screens or install/uninstall Android APKs only with explicit user approval.
+description: Set up and use mobile-use with physical Android 11+ and iOS 17+ (experimental preview) phones or tablets. Guide Android Platform-Tools or iOS WebDriverAgent setup; then observe and interact with selected devices, manage apps, and record Android screens or install/uninstall Android APKs only with explicit user approval.
 ---
 
 # Real-device mobile-use

@@ -207,7 +207,7 @@ Do not open an initial PR that directly edits `plugins/external.json`.
 | GitHub repository | `microsoft/mobile-use` |
 | Plugin path inside the repository | `plugins/mobile-use` (the folder, not `plugin.json`) |
 | Ref / Commit SHA to review | An optional release tag and/or the full 40-character commit SHA from the merged candidate; both must identify the same commit when provided together. |
-| Version | The version in the published `plugin.json`; initially `0.1.0`. |
+| Version | The version in the published `plugin.json`, matching `package.json`. |
 | License identifier | `MIT` |
 | Author name / URL | `Microsoft` / `https://github.com/microsoft` |
 | Keywords | `android`, `adb`, `physical-devices`, `mobile-use` |

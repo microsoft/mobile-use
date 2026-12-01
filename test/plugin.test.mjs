@@ -307,6 +307,8 @@ for (const mode of ["legacy", "auto"]) {
     );
     await client.connect(transport);
     assert.equal(client.getServerVersion()?.name, "mobile-use");
+    const manifest = await json(path.join(copied, "plugin.json"));
+    assert.equal(client.getServerVersion()?.version, manifest.version);
     assert.match(client.getInstructions() ?? "", /On first use in each session, call mobile_doctor/);
     assert.match(client.getInstructions() ?? "", /only a single endpoint across enabled platforms has selectable: true/);
     assert.match(client.getInstructions() ?? "", /simultaneous Android 11\+ and iOS 17\+/);

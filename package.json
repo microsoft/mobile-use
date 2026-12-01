@@ -1,8 +1,8 @@
 {
   "name": "@microsoft/mobile-use",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "A local Copilot plugin for observing and controlling selected real Android devices.",
+  "description": "A local Copilot plugin for observing and interacting with real Android devices and iOS devices (experimental preview).",
   "type": "module",
   "license": "MIT",
   "engines": {
