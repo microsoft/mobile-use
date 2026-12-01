@@ -13,6 +13,8 @@
     "build:tests": "tsc",
     "test": "npm run build:tests && node --test .test-build\\test\\*.test.js",
     "build:plugin": "node scripts\\build-plugin.mjs",
+    "build:plugin:android": "node scripts/build-plugin.mjs --target android-studio",
+    "build:plugins": "node scripts/build-plugin.mjs --target all",
     "build:marketplace": "node scripts\\build-plugin.mjs",
     "check:plugin": "node scripts\\build-plugin.mjs --check",
     "build:gestures": "node scripts\\build-gestures.mjs",

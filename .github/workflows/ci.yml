@@ -32,7 +32,7 @@ jobs:
         run: npm run typecheck
       - name: Android and iOS source tests
         run: npm test
-      - name: Verify the checked-in plugin matches the build
+      - name: Verify plugin build targets (awesome-copilot and android-studio)
         run: npm run check:plugin
   gesture-helper:
     name: Android helper sources and embedded DEX
