@@ -155,6 +155,8 @@ export function parseKeyguardState(output: string): KeyguardState {
   return { ...state, userId: Number(user) };
 }
 
+const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
 function invalidImage(): never {
   throw new MobileUseError(
     "INVALID_IMAGE",
@@ -776,7 +778,10 @@ export class AndroidBackend {
   }
 
   async screenshot(signal?: AbortSignal): Promise<Screenshot> {
-    const image = await this.command(["exec-out", "screencap", "-p"], signal ? { signal } : {});
+    const output = await this.command(["exec-out", "screencap", "-p"], signal ? { signal } : {});
+    // On multi-display devices screencap prints a text warning to stdout before the PNG bytes.
+    const start = output.indexOf(PNG_SIGNATURE);
+    const image = start > 0 ? output.subarray(start) : output;
     return { image, ...validatePng(image) };
   }
 
