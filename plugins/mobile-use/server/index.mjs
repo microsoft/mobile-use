@@ -54932,7 +54932,7 @@ function classifyRuntimeFailureLog(logText, stage, uncertain = false) {
       uncertain
     );
   }
-  if (/0xe8008019|not been explicitly trusted|untrusted developer|profile has not been explicitly trusted/i.test(logText)) {
+  if (/not been explicitly trusted|untrusted developer|profile has not been explicitly trusted/i.test(logText)) {
     return new MobileUseError(
       "IOS_RUNTIME_FAILED",
       "The WebDriverAgent Runner Developer App profile is not trusted on this device.",
@@ -54941,7 +54941,7 @@ function classifyRuntimeFailureLog(logText, stage, uncertain = false) {
       uncertain
     );
   }
-  if (/0xe8008015|0xe8008016|0xe8008018|applicationverificationfailed|provisioning profile|code signature|signature is invalid|profile.*expired|certificate.*expired/i.test(logText)) {
+  if (/0xe8008015|0xe8008016|0xe8008018|0xe8008019|applicationverificationfailed|provisioning profile|code signature|signature is invalid|profile.*expired|certificate.*expired/i.test(logText)) {
     return new MobileUseError(
       "IOS_RUNTIME_FAILED",
       "The WebDriverAgent Runner signature or provisioning profile is invalid or expired.",
@@ -55508,20 +55508,25 @@ var ManagedIosRuntime = class {
     void process3.exited.then(async () => {
       if (this.retiring || token !== this.token) return;
       const failure2 = await diagnoseRuntimeFailure(logPath, stage);
-      if (this.retiring || token !== this.token) return;
-      this.fail(failure2);
-      try {
-        await this.pending;
-      } catch {
+      if (token !== this.token) return;
+      if (!this.retiring) {
+        this.fail(failure2);
+        try {
+          await this.pending;
+        } catch {
+        }
+        try {
+          await this.cleanup();
+        } catch {
+          processStderr("IOS_RUNTIME_CLEANUP_FAILED");
+        }
       }
-      try {
-        await this.cleanup();
-      } catch {
-        processStderr("IOS_RUNTIME_CLEANUP_FAILED");
-      }
-      if (this.state === "failed" && this.failure?.code === "IOS_RUNTIME_FAILED" && this.failure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
-        const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, this.failure.actionMayHaveRun);
-        if (classified) this.failure = classified.toJSON();
+      const priorFailure = this.failure;
+      if (token === this.token && this.state === "failed" && priorFailure?.code === "IOS_RUNTIME_FAILED" && priorFailure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
+        const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, priorFailure.actionMayHaveRun);
+        if (classified && token === this.token && this.state === "failed" && this.failure === priorFailure) {
+          this.failure = classified.toJSON();
+        }
       }
     });
   }
@@ -55674,7 +55679,14 @@ var ManagedIosRuntime = class {
         this.nativeEnvironment()
       );
       this.watch(this.tunnel, "tunnel", tunnelLogPath);
-      await this.wait(() => (this.options.tunnelCheck ?? checkTunnel)(port, selected.udid, signal), signal);
+      try {
+        await this.wait(() => (this.options.tunnelCheck ?? checkTunnel)(port, selected.udid, signal), signal);
+      } catch (error62) {
+        if (error62 instanceof MobileUseError && error62.code === "IOS_RUNTIME_FAILED") {
+          throw await diagnoseRuntimeFailure(tunnelLogPath, "tunnel", error62.actionMayHaveRun);
+        }
+        throw error62;
+      }
       const imageLogPath = join(logs, `image-${this.token}.log`);
       try {
         await this.commands.run(
@@ -55788,9 +55800,10 @@ var ManagedIosRuntime = class {
     } catch {
       throw runtimeFailure("IOS_RUNTIME_CLEANUP_FAILED", this.mutated || this.installed);
     }
-    if (stage && logPath && this.state === "failed" && this.failure?.code === "IOS_RUNTIME_FAILED" && this.failure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
-      const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, this.failure.actionMayHaveRun);
-      if (classified) this.failure = classified.toJSON();
+    const priorFailure = this.failure;
+    if (stage && logPath && this.state === "failed" && priorFailure?.code === "IOS_RUNTIME_FAILED" && priorFailure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
+      const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, priorFailure.actionMayHaveRun);
+      if (classified && this.state === "failed" && this.failure === priorFailure) this.failure = classified.toJSON();
     }
     const failure2 = this.failure ?? publicError(resolved).toJSON();
     throw new MobileUseError(

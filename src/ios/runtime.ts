@@ -468,16 +468,22 @@ export class ManagedIosRuntime implements IosRuntime {
     void process.exited.then(async () => {
       if (this.retiring || token !== this.token) return;
       const failure = await diagnoseRuntimeFailure(logPath, stage);
-      if (this.retiring || token !== this.token) return;
-      this.fail(failure);
-      // Background failures are recorded/logged; cleanup must wait for installation to settle.
-      try { await this.pending; } catch { /* Recorded in runtime status. */ }
-      try { await this.cleanup(); }
-      catch { processStderr("IOS_RUNTIME_CLEANUP_FAILED"); }
-      if (this.state === "failed" && this.failure?.code === "IOS_RUNTIME_FAILED" &&
-        this.failure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
-        const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, this.failure.actionMayHaveRun);
-        if (classified) this.failure = classified.toJSON();
+      if (token !== this.token) return;
+      if (!this.retiring) {
+        this.fail(failure);
+        // Background failures are recorded/logged; cleanup must wait for installation to settle.
+        try { await this.pending; } catch { /* Recorded in runtime status. */ }
+        try { await this.cleanup(); }
+        catch { processStderr("IOS_RUNTIME_CLEANUP_FAILED"); }
+      }
+      const priorFailure = this.failure;
+      if (token === this.token && this.state === "failed" &&
+        priorFailure?.code === "IOS_RUNTIME_FAILED" &&
+        priorFailure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
+        const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, priorFailure.actionMayHaveRun);
+        if (classified && token === this.token && this.state === "failed" && this.failure === priorFailure) {
+          this.failure = classified.toJSON();
+        }
       }
     });
   }
@@ -609,7 +615,14 @@ export class ManagedIosRuntime implements IosRuntime {
         [...global, "tunnel", "start", "--userspace", "--pair-record-path", pairs], tunnelLogPath,
         this.nativeEnvironment());
       this.watch(this.tunnel, "tunnel", tunnelLogPath);
-      await this.wait(() => (this.options.tunnelCheck ?? checkTunnel)(port, selected.udid, signal), signal);
+      try {
+        await this.wait(() => (this.options.tunnelCheck ?? checkTunnel)(port, selected.udid, signal), signal);
+      } catch (error) {
+        if (error instanceof MobileUseError && error.code === "IOS_RUNTIME_FAILED") {
+          throw await diagnoseRuntimeFailure(tunnelLogPath, "tunnel", error.actionMayHaveRun);
+        }
+        throw error;
+      }
       const imageLogPath = join(logs, `image-${this.token}.log`);
       try {
         await this.commands.run(this.config.executable, [...global, "image", "auto", "--basedir", images], 600000, signal, true,
@@ -685,10 +698,11 @@ export class ManagedIosRuntime implements IosRuntime {
     this.fail(resolved);
     try { await this.cleanup(); }
     catch { throw runtimeFailure("IOS_RUNTIME_CLEANUP_FAILED", this.mutated || this.installed); }
-    if (stage && logPath && this.state === "failed" && this.failure?.code === "IOS_RUNTIME_FAILED" &&
-      this.failure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
-      const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, this.failure.actionMayHaveRun);
-      if (classified) this.failure = classified.toJSON();
+    const priorFailure = this.failure;
+    if (stage && logPath && this.state === "failed" && priorFailure?.code === "IOS_RUNTIME_FAILED" &&
+      priorFailure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
+      const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, priorFailure.actionMayHaveRun);
+      if (classified && this.state === "failed" && this.failure === priorFailure) this.failure = classified.toJSON();
     }
     const failure = this.failure ?? publicError(resolved).toJSON();
     throw new MobileUseError(failure.code, failure.message, failure.remediation, failure.retryable,

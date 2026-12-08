@@ -1732,8 +1732,14 @@ test("runtime failure log classification returns actionable sanitized guidance w
       expectRemediation: /7 days/i,
     },
     {
+      stage: "install",
+      log: "ERROR ApplicationVerificationFailed 0xe8008019 private-token-123",
+      expectMessage: /signature or provisioning profile/i,
+      expectRemediation: /7 days/i,
+    },
+    {
       stage: "runwda",
-      log: "ERROR 0xe8008019 profile has not been explicitly trusted private-token-123",
+      log: "ERROR profile has not been explicitly trusted private-token-123",
       expectMessage: /not trusted/i,
       expectRemediation: /VPN & Device Management/i,
     },
@@ -1839,6 +1845,51 @@ test("runtime failure log classification returns actionable sanitized guidance w
   assert.match(failedRunWda.error?.message ?? "", /not installed/i);
   assert.match(failedRunWda.error?.remediation ?? "", /installRunner: true/i);
   assert.equal((failedRunWda.error?.message ?? "").includes("secret-udid-leak"), false);
+  await runtime2.close();
+});
+
+test("exited tunnel during preparation preserves classified diagnostics without watcher race", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "mobile-use-tunnel-diag-"));
+  t.after(async () => {
+    await rm(directory, { recursive: true, force: true });
+  });
+  const usb: UsbBackend = {
+    async readBuid() { return "fixture-buid"; },
+    async readPairRecord() { return Buffer.from("pair"); },
+    async list() { return [{ udid: IOS_UDID, deviceId: 1 }]; },
+    async connect() { throw usbFailure("WDA_UNAVAILABLE"); },
+  };
+  const commands: RuntimeCommands = {
+    async run(_cmd, args) {
+      if (args[0] === "version") return JSON.stringify({ version: "v1.3.2" });
+      if (args.includes("info")) return JSON.stringify({ UniqueDeviceID: IOS_UDID, ProductVersion: "18.5" });
+      throw runtimeFailure("IOS_RUNTIME_FAILED");
+    },
+    async start(_cmd, _args, logPath): Promise<OwnedProcess> {
+      if (logPath) {
+        await writeFile(logPath, "ERROR 0xe8008022 Developer Mode is disabled secret-tunnel-leak\n");
+      }
+      const exited = Promise.resolve();
+      return {
+        exited,
+        assertRunning() { throw runtimeFailure("IOS_RUNTIME_FAILED"); },
+        async stop() {},
+      };
+    },
+  };
+  const runtime = new ManagedIosRuntime(
+    { executable: "fixture-go-ios", bundleId: "example.runner.xctrunner", stateDirectory: directory, devicePort: 8100, tunnelPort: 0 },
+    usb, commands,
+    { platform: "darwin", tunnelCheck: async () => { throw runtimeFailure("IOS_RUNTIME_NOT_READY"); }, readinessTimeoutMs: 500, pollMs: 5, stopTimeoutMs: 50 },
+  );
+  await runtime.control({ kind: "start", endpointId: IOS_ENDPOINT, installRunner: false });
+  const failed = await waitRuntimeState(runtime, "failed");
+  assert.equal(failed.error?.code, "IOS_RUNTIME_FAILED");
+  assert.match(failed.error?.message ?? "", /Developer Mode is not enabled/i);
+  assert.match(failed.error?.remediation ?? "", /Privacy & Security > Developer Mode/i);
+  assert.equal((failed.error?.message ?? "").includes("secret-tunnel-leak"), false);
+  assert.equal((failed.error?.remediation ?? "").includes("secret-tunnel-leak"), false);
+  await runtime.close();
 });
 
 

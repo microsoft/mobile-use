@@ -41,7 +41,7 @@ export function classifyRuntimeFailureLog(
       uncertain,
     );
   }
-  if (/0xe8008019|not been explicitly trusted|untrusted developer|profile has not been explicitly trusted/i.test(logText)) {
+  if (/not been explicitly trusted|untrusted developer|profile has not been explicitly trusted/i.test(logText)) {
     return new MobileUseError(
       "IOS_RUNTIME_FAILED",
       "The WebDriverAgent Runner Developer App profile is not trusted on this device.",
@@ -50,7 +50,7 @@ export function classifyRuntimeFailureLog(
       uncertain,
     );
   }
-  if (/0xe8008015|0xe8008016|0xe8008018|applicationverificationfailed|provisioning profile|code signature|signature is invalid|profile.*expired|certificate.*expired/i.test(logText)) {
+  if (/0xe8008015|0xe8008016|0xe8008018|0xe8008019|applicationverificationfailed|provisioning profile|code signature|signature is invalid|profile.*expired|certificate.*expired/i.test(logText)) {
     return new MobileUseError(
       "IOS_RUNTIME_FAILED",
       "The WebDriverAgent Runner signature or provisioning profile is invalid or expired.",
