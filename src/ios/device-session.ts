@@ -6,6 +6,7 @@ import type {
   IosAppOperationResult,
   IosDoctor,
   IosForegroundApp,
+  IosInstalledApps,
   IosMobileService,
   IosSelectedTarget,
   TargetDisposedHandler,
@@ -14,9 +15,10 @@ import { compareScreens, containsPoint, interactionRegion, intersects } from "..
 import { tagIosErrorBinding } from "./setup.js";
 import { actionSchema } from "../types.js";
 import type {
-  ActionResult, AdbServerResult, DeviceEndpoint, InstalledApps, MobileAction, ObservedScreen,
+  ActionResult, AdbServerResult, DeviceEndpoint, MobileAction, ObservedScreen,
   PreparedGestures, PreparedTextInput, RecordingAction, RecordingResult, Rect, WakeResult,
 } from "../types.js";
+import { localIpaFile } from "./apps.js";
 import { matchesWdaElement, nodeSignature, parseIosHierarchy } from "./hierarchy.js";
 import type { IosNode } from "./hierarchy.js";
 import { iosBundleIdSchema, readWdaUrl, WdaClient, wdaFailure } from "./wda.js";
@@ -65,8 +67,10 @@ interface Snapshot {
   createdAt: number;
 }
 
-const unsupported = ["adb", "wake", "BACK", "ENTER", "helper-prepare", "recording",
-  "app-list", "app-terminate", "app-install", "app-uninstall"] as const;
+const managedUnsupported = ["adb", "BACK", "helper-prepare", "recording"] as const;
+const externalUnsupported = ["adb", "BACK", "helper-prepare", "recording",
+  "app-list", "app-install", "app-uninstall"] as const;
+const externalUnsupportedWithoutRunnerId = [...externalUnsupported, "app-terminate"] as const;
 const invalidatingCodes = new Set(["WDA_UNAVAILABLE", "TRANSPORT_LOST", "WDA_RESPONSE_INVALID", "DEVICE_UNSUPPORTED",
   "IOS_USB_UNAVAILABLE", "IOS_RUNTIME_FAILED", "IOS_RUNTIME_NOT_READY"]);
 
@@ -107,12 +111,18 @@ export class IosMobileUseService implements IosMobileService {
   private closing: Promise<void> | undefined;
   readonly iosRuntime?: (action: IosRuntimeAction, signal?: AbortSignal) => Promise<IosRuntimeStatus>;
 
+  private readonly configuredRunnerBundleId: string | undefined;
+
   constructor(
     private readonly configuredUrl: string | undefined,
     private readonly now: () => number = Date.now,
     private readonly runtime?: IosRuntime,
     private readonly optionalRuntime = false,
+    configuredRunnerBundleId?: string,
   ) {
+    this.configuredRunnerBundleId = configuredRunnerBundleId && iosBundleIdSchema.safeParse(configuredRunnerBundleId).success
+      ? configuredRunnerBundleId
+      : undefined;
     if (runtime) {
       runtime.onLost = (event) => this.handleRuntimeLost(event);
       this.iosRuntime = (action, signal) => this.controlRuntime(action, signal);
@@ -666,7 +676,25 @@ export class IosMobileUseService implements IosMobileService {
             model: before.model,
             ...(binding ? { udid: binding.udid } : {}),
           },
-          capabilities: { tap: true, swipe: true, text: true, home: true, appLaunch: true, screenshot: true, unsupported },
+          capabilities: {
+            tap: true,
+            swipe: true,
+            text: true,
+            home: true,
+            enter: true,
+            wake: true,
+            appLaunch: true,
+            appTerminate: Boolean(binding || this.configuredRunnerBundleId),
+            appList: Boolean(binding),
+            appInstall: Boolean(binding),
+            appUninstall: Boolean(binding),
+            screenshot: true,
+            unsupported: binding
+              ? managedUnsupported
+              : this.configuredRunnerBundleId
+                ? externalUnsupported
+                : externalUnsupportedWithoutRunnerId,
+          },
         };
       } catch (error) {
         if (error instanceof MobileUseError && invalidatingCodes.has(error.code)) {
@@ -787,12 +815,28 @@ export class IosMobileUseService implements IosMobileService {
   }
 
   private async resolve(target: IosTargetSession, node: IosNode, scale: number, signal: AbortSignal) {
-    const matches = (await target.wda.find(target.sessionId, node.element.className, node.name, signal))
+    const matches = (await target.wda.find(target.sessionId, node.element.className, node.name, signal, node.element.label))
       .filter((element) => matchesWdaElement(node, element, scale));
     const element = matches.length === 1 ? matches[0] : undefined;
     if (!element) throw wdaFailure("ELEMENT_CHANGED");
     await target.wda.assertHittable(target.sessionId, element.id, signal);
     return element;
+  }
+
+  private async focusedEditor(target: IosTargetSession, previous: Snapshot, live: Snapshot, signal: AbortSignal) {
+    const field = live.nodes.filter((node) => node.element.editable && node.element.focused === true);
+    const node = field.length === 1 ? field[0] : undefined;
+    const before = node ? previous.nodes.find((item) => nodeSignature(item) === nodeSignature(node)) : undefined;
+    if (!node || !before || !live.focus || !previous.focus || live.focus.id !== previous.focus.id) {
+      throw wdaFailure("ELEMENT_CHANGED");
+    }
+    this.verifyNode(previous, live, before);
+    await target.wda.assertHittable(target.sessionId, live.focus.id, signal);
+    const current = await target.wda.focused(target.sessionId, signal);
+    if (!current || current.id !== live.focus.id || !matchesWdaElement(node, current, live.display.scale)) {
+      throw wdaFailure("ELEMENT_CHANGED");
+    }
+    return current;
   }
 
   private async dispatch(target: IosTargetSession, action: MobileAction, previous: Snapshot, live: Snapshot, signal: AbortSignal) {
@@ -866,26 +910,27 @@ export class IosMobileUseService implements IosMobileService {
       }
       pointerActions = [move(action.from), down, move(action.to, action.durationMs), up];
     } else if (action.kind === "type_text") {
-      const field = live.nodes.filter((node) => node.element.editable && node.element.focused === true);
-      const node = field.length === 1 ? field[0] : undefined;
-      const before = node ? previous.nodes.find((item) => nodeSignature(item) === nodeSignature(node)) : undefined;
-      if (!node || !before || !live.focus || !previous.focus || live.focus.id !== previous.focus.id) {
-        throw wdaFailure("ELEMENT_CHANGED");
-      }
-      this.verifyNode(previous, live, before);
-      await target.wda.assertHittable(target.sessionId, live.focus.id, signal);
-      const current = await target.wda.focused(target.sessionId, signal);
-      if (!current || current.id !== live.focus.id || !matchesWdaElement(node, current, live.display.scale)) {
-        throw wdaFailure("ELEMENT_CHANGED");
-      }
+      const current = await this.focusedEditor(target, previous, live, signal);
       await this.assertContext(target, live, signal);
       await target.wda.command(target.sessionId, "POST", `/element/${current.id}/value`, signal, { text: action.text });
       return;
     } else if (action.kind === "key") {
-      if (action.key !== "HOME") throw wdaFailure("UNSUPPORTED_OPERATION");
-      await this.assertContext(target, live, signal);
-      await target.wda.home(target.sessionId, signal);
-      return;
+      if (action.key === "HOME") {
+        await this.assertContext(target, live, signal);
+        await target.wda.home(target.sessionId, signal);
+        return;
+      }
+      if (action.key === "ENTER") {
+        if (await target.wda.isSecureFieldFocused(target.sessionId, signal)) {
+          throw new MobileUseError("TEXT_INPUT_UNSUPPORTED", "Cannot press ENTER while a secure password field is focused.",
+            "Authenticate manually on the device; never submit credentials through automation.");
+        }
+        await this.focusedEditor(target, previous, live, signal);
+        await this.assertContext(target, live, signal);
+        await target.wda.pressEnter(target.sessionId, signal);
+        return;
+      }
+      throw wdaFailure("UNSUPPORTED_OPERATION");
     } else {
       throw wdaFailure("UNSUPPORTED_OPERATION");
     }
@@ -915,10 +960,12 @@ export class IosMobileUseService implements IosMobileService {
       const age = previous ? this.now() - previous.createdAt : -1;
       if (!previous || previous.screen.observation.observationId !== observationId ||
         previous.screen.observation.targetToken !== token || age < 0 || age > OBSERVATION_MAX_AGE_MS) throw wdaFailure("STALE_OBSERVATION");
-      if ((action.kind === "key" && action.key !== "HOME") || action.kind === "launch_app") throw wdaFailure("UNSUPPORTED_OPERATION");
+      if ((action.kind === "key" && action.key !== "HOME" && action.key !== "ENTER") || action.kind === "launch_app") {
+        throw wdaFailure("UNSUPPORTED_OPERATION");
+      }
       if (action.kind === "type_text" && /[\u0000-\u001f\u007f-\u009f]/.test(action.text)) {
         throw new MobileUseError("TEXT_INPUT_UNSUPPORTED", "iOS text input cannot contain control characters or line breaks.",
-          "Use non-sensitive plain text. Submit/Return, deletion and credential input are not supported.");
+          "Use non-sensitive plain text. Use mobile_press_key with ENTER only when explicitly authorized; deletion and credential input are not supported.");
       }
       const signal = this.signal(target, request);
       const includeScreenshot = previous.screen.observation.screenshot.status !== "skipped";
@@ -976,19 +1023,180 @@ export class IosMobileUseService implements IosMobileService {
     }, request);
   }
 
+  private resolveProtectedBundleIds(target: IosTargetSession): Set<string> | null {
+    const protectedIds = new Set<string>(["com.apple.springboard", target.probe.runnerBundleId.toLowerCase()]);
+    if (target.runtimeToken) {
+      if (!this.runtime) return null;
+      let runnerBundleId: string;
+      try {
+        runnerBundleId = this.runtime.status({ runtimeToken: target.runtimeToken }).runnerBundleId;
+      } catch {
+        return null;
+      }
+      if (!runnerBundleId) return null;
+      protectedIds.add(runnerBundleId.toLowerCase());
+      return protectedIds;
+    }
+    if (!this.configuredRunnerBundleId) return null;
+    protectedIds.add(this.configuredRunnerBundleId.toLowerCase());
+    return protectedIds;
+  }
+
+  private isProtectedBundleId(protectedIds: ReadonlySet<string>, packageName: string): boolean {
+    const normalized = packageName.toLowerCase();
+    return protectedIds.has(normalized) || normalized.endsWith(".xctrunner");
+  }
+
+  wake(token: string, request?: AbortSignal): Promise<WakeResult> {
+    return this.serializeTarget(token, async (target) => {
+      target.snapshot = undefined;
+      const signal = this.signal(target, request);
+      await this.ensure(target, signal);
+      const locked = await target.wda.isLocked(target.sessionId, signal);
+      if (!locked) {
+        await this.ensure(target, signal);
+        return { status: "awake-and-unlocked", keyguardDismissed: false };
+      }
+      let unlockFailed = false;
+      try {
+        await target.wda.unlock(target.sessionId, signal);
+      } catch (error) {
+        const failure = publicError(error);
+        if (invalidatingCodes.has(failure.code) || failure.code === "CANCELLED") {
+          throw new MobileUseError(failure.code, failure.message, failure.remediation, false, true);
+        }
+        unlockFailed = true;
+      }
+      try {
+        const stillLocked = await target.wda.isLocked(target.sessionId, signal);
+        await this.ensure(target, signal);
+        if (stillLocked) {
+          throw new MobileUseError("MANUAL_UNLOCK_REQUIRED", "Unlock the iPhone manually before observation or input.",
+            "Never send credentials or authentication screens to Copilot.", false, true);
+        }
+        if (unlockFailed) {
+          throw new MobileUseError("WAKE_FAILED", "The iOS device could not be unlocked through WDA.",
+            "Unlock the iPhone manually before observation or input. Never enter passcodes through automation.", false, true);
+        }
+        return { status: "awake-and-unlocked", keyguardDismissed: true };
+      } catch (error) {
+        const failure = publicError(error);
+        if (unlockFailed && failure.code !== "MANUAL_UNLOCK_REQUIRED" &&
+          !invalidatingCodes.has(failure.code) && failure.code !== "CANCELLED") {
+          throw new MobileUseError("WAKE_FAILED", "The iOS device could not be unlocked through WDA.",
+            "Unlock the iPhone manually before observation or input. Never enter passcodes through automation.", false, true);
+        }
+        throw new MobileUseError(failure.code, failure.message, failure.remediation, false, true);
+      }
+    }, request);
+  }
+
+  listApps(token: string, request?: AbortSignal): Promise<IosInstalledApps> {
+    return this.serializeTarget(token, async (target) => {
+      if (!this.runtime || !target.runtimeToken) throw wdaFailure("UNSUPPORTED_OPERATION");
+      const signal = this.signal(target, request);
+      await this.ensure(target, signal);
+      const result = await this.runtime.listApps(target.runtimeToken, signal);
+      await this.ensure(target, signal);
+      return result;
+    }, request);
+  }
+
+  terminateApp(token: string, packageName: string, request?: AbortSignal): Promise<IosAppOperationResult> {
+    return this.serializeTarget(token, async (target) => {
+      if (!iosBundleIdSchema.safeParse(packageName).success) throw wdaFailure("INVALID_INPUT");
+      const protectedIds = this.resolveProtectedBundleIds(target);
+      if (!protectedIds) {
+        throw new MobileUseError(
+          "UNSUPPORTED_OPERATION",
+          "App termination requires a verified active WDA Runner Bundle ID so the Runner cannot be terminated.",
+          "Configure MOBILE_USE_IOS_RUNNER_BUNDLE_ID with the installed external WDA Runner Bundle ID, or use the managed USB iOS runtime.",
+          false,
+          false,
+        );
+      }
+      target.snapshot = undefined;
+      if (this.isProtectedBundleId(protectedIds, packageName)) {
+        throw new MobileUseError("APP_TERMINATE_FAILED", "Cannot terminate the active WDA Runner or system shell.",
+          "Choose a target business app Bundle ID.", false, false);
+      }
+      const signal = this.signal(target, request);
+      await this.ensure(target, signal);
+      await target.wda.assertUnlocked(target.sessionId, signal);
+      try {
+        await target.wda.terminateApp(target.sessionId, packageName, signal);
+      } catch (error) {
+        const failure = publicError(error);
+        if (invalidatingCodes.has(failure.code) || failure.code === "CANCELLED") {
+          throw new MobileUseError(failure.code, failure.message, failure.remediation, false, true);
+        }
+        throw wdaFailure("APP_TERMINATE_FAILED", true);
+      }
+      try {
+        const app = await target.wda.activeApp(target.sessionId, signal);
+        await this.ensure(target, signal);
+        if (app.bundleId === packageName) throw wdaFailure("APP_TERMINATE_FAILED", true);
+        return { platform: "ios", status: "terminated", packageName };
+      } catch (error) {
+        const failure = publicError(error);
+        throw new MobileUseError(failure.code, failure.message, failure.remediation, false, true);
+      }
+    }, request);
+  }
+
+  installApp(token: string, filePath: string, request?: AbortSignal): Promise<IosAppOperationResult> {
+    return this.serializeTarget(token, async (target) => {
+      if (!this.runtime || !target.runtimeToken) throw wdaFailure("UNSUPPORTED_OPERATION");
+      target.snapshot = undefined;
+      const signal = this.signal(target, request);
+      const resolved = await localIpaFile(filePath, signal);
+      await this.ensure(target, signal);
+      await this.runtime.installApp(target.runtimeToken, resolved, signal);
+      try {
+        await this.ensure(target, signal);
+        return { platform: "ios", status: "installed", packageName: null };
+      } catch (error) {
+        const failure = publicError(error);
+        throw new MobileUseError(failure.code, failure.message, failure.remediation, false, true);
+      }
+    }, request);
+  }
+
+  uninstallApp(token: string, packageName: string, request?: AbortSignal): Promise<IosAppOperationResult> {
+    return this.serializeTarget(token, async (target) => {
+      if (!this.runtime || !target.runtimeToken) throw wdaFailure("UNSUPPORTED_OPERATION");
+      if (!iosBundleIdSchema.safeParse(packageName).success) throw wdaFailure("INVALID_INPUT");
+      const protectedIds = this.resolveProtectedBundleIds(target);
+      if (!protectedIds) {
+        throw new MobileUseError("APP_UNINSTALL_FAILED", "Cannot verify the active WDA Runner Bundle ID.",
+          "Inspect the managed iOS runtime status before uninstalling apps.", false, false);
+      }
+      target.snapshot = undefined;
+      if (this.isProtectedBundleId(protectedIds, packageName)) {
+        throw new MobileUseError("APP_UNINSTALL_FAILED", "Cannot uninstall the active WDA Runner or system shell.",
+          "Choose a user-installed business app Bundle ID.", false, false);
+      }
+      const signal = this.signal(target, request);
+      await this.ensure(target, signal);
+      await this.runtime.uninstallApp(target.runtimeToken, packageName, signal);
+      try {
+        await this.ensure(target, signal);
+        return { platform: "ios", status: "uninstalled", packageName };
+      } catch (error) {
+        const failure = publicError(error);
+        throw new MobileUseError(failure.code, failure.message, failure.remediation, false, true);
+      }
+    }, request);
+  }
+
   private rejectSelected<T>(token: string, signal?: AbortSignal): Promise<T> {
     return this.serializeTarget(token, async () => { throw wdaFailure("UNSUPPORTED_OPERATION"); }, signal);
   }
   startAdbServer(signal?: AbortSignal): Promise<AdbServerResult> {
     return this.serializeHost(async () => { throw wdaFailure("UNSUPPORTED_OPERATION"); }, signal);
   }
-  wake(token: string, signal?: AbortSignal): Promise<WakeResult> { return this.rejectSelected(token, signal); }
   prepareGestures(token: string, signal?: AbortSignal): Promise<PreparedGestures> { return this.rejectSelected(token, signal); }
   prepareTextInput(token: string, signal?: AbortSignal): Promise<PreparedTextInput> { return this.rejectSelected(token, signal); }
-  listApps(token: string, signal?: AbortSignal): Promise<InstalledApps> { return this.rejectSelected(token, signal); }
-  terminateApp(token: string, _app: string, signal?: AbortSignal) { return this.rejectSelected<never>(token, signal); }
-  installApp(token: string, _file: string, signal?: AbortSignal) { return this.rejectSelected<never>(token, signal); }
-  uninstallApp(token: string, _app: string, signal?: AbortSignal) { return this.rejectSelected<never>(token, signal); }
   screenRecording(token: string, _action: RecordingAction, signal?: AbortSignal): Promise<RecordingResult> {
     return this.rejectSelected(token, signal);
   }

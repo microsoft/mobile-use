@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import { isRecord, MobileUseError } from "../src/errors.js";
+import { localIpaFile, parseIosInstalledApps } from "../src/ios/apps.js";
 import { IosMobileUseService } from "../src/ios/device-session.js";
 import { parseIosHierarchy } from "../src/ios/hierarchy.js";
 import { readWdaUrl, WdaClient } from "../src/ios/wda.js";
 import { chunk, png } from "./helpers.js";
 import { createIosFixture } from "./ios-fixture.js";
 
-async function fixture(t: TestContext, now?: () => number) {
+async function fixture(t: TestContext, now?: () => number, configuredRunnerBundleId?: string) {
   const http = await createIosFixture();
-  const service = new IosMobileUseService(http.url, now);
+  const service = new IosMobileUseService(http.url, now, undefined, false, configuredRunnerBundleId);
   t.after(async () => { await service.stop(); await http.close(); });
   return { ...http, service };
 }
@@ -28,7 +31,8 @@ function ref(screen: Awaited<ReturnType<IosMobileUseService["observe"]>>, name: 
 }
 
 const mutations = (f: Awaited<ReturnType<typeof fixture>>) => f.calls.filter((call) =>
-  call.path.endsWith("/actions") || call.path.endsWith("/value") || call.path.endsWith("/wda/homescreen"));
+  call.path.endsWith("/actions") || call.path.endsWith("/value") || call.path.endsWith("/wda/homescreen") ||
+  call.path.endsWith("/wda/keys") || call.path.endsWith("/wda/unlock") || call.path.endsWith("/wda/apps/terminate"));
 
 test("iOS doctor/discovery are read-only and do not create sessions, capture or imply USB discovery", async (t) => {
   const f = await fixture(t);
@@ -338,27 +342,272 @@ test("request cancellation reaches in-flight WDA input without retrying or claim
   assert.equal(mutations(f).length, 1);
 });
 
-test("Home works while unsupported capabilities reject explicitly without touching WDA", async (t) => {
+test("Home and Enter work while unsupported capabilities reject explicitly without touching WDA", async (t) => {
   const f = await fixture(t);
   const token = await select(f);
   let screen = await f.service.observe(token, undefined, false);
   await f.service.act(token, screen.observation.observationId, { kind: "key", key: "HOME" });
   assert.equal(f.state.app, "com.apple.springboard");
   assert.equal(mutations(f)[0]?.path, "/wda/homescreen");
+  screen = await f.service.observe(token, undefined, false);
+  const entered = await f.service.act(token, screen.observation.observationId, { kind: "key", key: "ENTER" });
+  assert.equal(entered.dispatchStatus, "dispatched");
+  assert.equal(mutations(f)[1]?.path, `/session/${f.state.sessionId}/wda/keys`);
+  assert.deepEqual(mutations(f)[1]?.body, { value: ["\n"] });
   const calls = f.calls.length;
   for (const operation of [
-    () => f.service.startAdbServer(), () => f.service.wake(token), () => f.service.prepareGestures(token),
+    () => f.service.startAdbServer(), () => f.service.prepareGestures(token),
     () => f.service.prepareTextInput(token), () => f.service.listApps(token),
-    () => f.service.terminateApp(token, "example.demo"), () => f.service.installApp(token, "no.ipa"),
-    () => f.service.uninstallApp(token, "example.demo"), () => f.service.screenRecording(token, { kind: "capabilities" }),
+    () => f.service.installApp(token, "no.ipa"), () => f.service.uninstallApp(token, "example.demo"),
+    () => f.service.screenRecording(token, { kind: "capabilities" }),
   ]) await assert.rejects(operation(), (error: unknown) => error instanceof MobileUseError && error.code === "UNSUPPORTED_OPERATION");
   assert.equal(f.calls.length, calls);
-  for (const key of ["BACK", "ENTER"]) {
-    screen = await f.service.observe(token, undefined, false);
-    await assert.rejects(f.service.act(token, screen.observation.observationId, { kind: "key", key }),
-      (error: unknown) => error instanceof MobileUseError && error.code === "UNSUPPORTED_OPERATION");
+  screen = await f.service.observe(token, undefined, false);
+  await assert.rejects(f.service.act(token, screen.observation.observationId, { kind: "key", key: "BACK" }),
+    (error: unknown) => error instanceof MobileUseError && error.code === "UNSUPPORTED_OPERATION");
+  assert.equal(mutations(f).length, 2);
+});
+
+test("ENTER rejects changed or unverified focus without sending keys", async (t) => {
+  const f = await fixture(t);
+  const token = await select(f);
+  let screen = await f.service.observe(token, undefined, false);
+  f.state.focusId = "other-editor";
+  await assert.rejects(f.service.act(token, screen.observation.observationId, { kind: "key", key: "ENTER" }),
+    (error: unknown) => error instanceof MobileUseError && error.code === "ELEMENT_CHANGED" && !error.actionMayHaveRun);
+
+  f.state.focusId = "editor";
+  f.state.activeElementReply = () => ({ value: { error: "no such element" }, status: 404 });
+  screen = await f.service.observe(token, undefined, false);
+  f.state.activeElementReply = undefined;
+  await assert.rejects(f.service.act(token, screen.observation.observationId, { kind: "key", key: "ENTER" }),
+    (error: unknown) => error instanceof MobileUseError && error.code === "ELEMENT_CHANGED" && !error.actionMayHaveRun);
+
+  screen = await f.service.observe(token, undefined, false);
+  let activeCalls = 0;
+  f.state.activeElementReply = () => ({
+    value: {
+      "element-6066-11e4-a52e-4f735466cecf": ++activeCalls < 3 ? "editor" : "other-editor",
+      type: "XCUIElementTypeTextField", rect: { x: 5, y: 25, width: 20, height: 10 },
+      enabled: true, displayed: true, label: "Notes", "attribute/name": "editor", "attribute/value": "safe",
+    },
+  });
+  await assert.rejects(f.service.act(token, screen.observation.observationId, { kind: "key", key: "ENTER" }),
+    (error: unknown) => error instanceof MobileUseError && error.code === "ELEMENT_CHANGED" && !error.actionMayHaveRun);
+  assert.equal(mutations(f).length, 0);
+});
+
+test("ENTER rejects when a secure password field is focused or active-element metadata is malformed without sending keys", async (t) => {
+  const f = await fixture(t);
+  const token = await select(f);
+  const screen = await f.service.observe(token, undefined, false);
+  f.state.focusType = "XCUIElementTypeSecureTextField";
+  await assert.rejects(f.service.act(token, screen.observation.observationId, { kind: "key", key: "ENTER" }),
+    (error: unknown) => error instanceof MobileUseError && error.code === "TEXT_INPUT_UNSUPPORTED" && !error.actionMayHaveRun);
+  assert.equal(mutations(f).length, 0);
+
+  // Direct WDA check: malformed active-element payloads must fail closed with WDA_RESPONSE_INVALID.
+  const sessionId = f.state.sessionId;
+  assert.ok(sessionId);
+  const wda = new WdaClient(f.url);
+  for (const malformed of [null, {}, { type: "" }, { type: 123 }]) {
+    f.state.activeElementReply = () => ({ value: malformed });
+    await assert.rejects(wda.isSecureFieldFocused(sessionId), (error: unknown) =>
+      error instanceof MobileUseError && error.code === "WDA_RESPONSE_INVALID" && !error.actionMayHaveRun);
   }
-  assert.equal(mutations(f).length, 1);
+  f.state.activeElementReply = () => ({ value: { error: "no such element", message: "none" }, status: 404 });
+  assert.equal(await wda.isSecureFieldFocused(sessionId), false);
+  f.state.activeElementReply = undefined;
+
+  // End-to-end ENTER dispatch rejects malformed active-element reply before sending keys.
+  f.state.focusType = "XCUIElementTypeTextField";
+  const nextScreen = await f.service.observe(token, undefined, false);
+  let activeCalls = 0;
+  f.state.activeElementReply = () => {
+    activeCalls++;
+    if (activeCalls === 1) {
+      return {
+        value: {
+          "element-6066-11e4-a52e-4f735466cecf": "editor",
+          type: "XCUIElementTypeTextField",
+          rect: { x: 5, y: 25, width: 20, height: 10 },
+          enabled: true, displayed: true, label: "Notes", "attribute/name": "editor", "attribute/value": "safe",
+        },
+      };
+    }
+    return { value: {} };
+  };
+  await assert.rejects(f.service.act(token, nextScreen.observation.observationId, { kind: "key", key: "ENTER" }),
+    (error: unknown) => error instanceof MobileUseError && error.code === "WDA_RESPONSE_INVALID" && !error.actionMayHaveRun);
+  assert.equal(mutations(f).length, 0);
+});
+
+test("wake checks lock state, dismisses unsecured lock screen, and reports protected locks as MANUAL_UNLOCK_REQUIRED", async (t) => {
+  const f = await fixture(t);
+  const token = await select(f);
+  const screen = await f.service.observe(token, undefined, false);
+  assert.deepEqual(await f.service.wake(token), { status: "awake-and-unlocked", keyguardDismissed: false });
+  assert.equal(mutations(f).length, 0);
+  await assert.rejects(f.service.act(token, screen.observation.observationId, { kind: "key", key: "HOME" }),
+    (error: unknown) => error instanceof MobileUseError && error.code === "STALE_OBSERVATION");
+
+  f.state.locked = true;
+  assert.deepEqual(await f.service.wake(token), { status: "awake-and-unlocked", keyguardDismissed: true });
+  assert.equal(f.state.locked, false);
+  assert.equal(mutations(f).filter((call) => call.path.endsWith("/wda/unlock")).length, 1);
+
+  f.state.locked = true;
+  f.state.unlockLeavesLocked = true;
+  await assert.rejects(f.service.wake(token), (error: unknown) =>
+    error instanceof MobileUseError && error.code === "MANUAL_UNLOCK_REQUIRED" && error.actionMayHaveRun);
+
+  // On passcode-protected devices, WDA /wda/unlock returns an error while leaving the screen locked.
+  f.state.locked = true;
+  f.state.unlockLeavesLocked = false;
+  f.state.failUnlock = true;
+  f.state.unlockErrorClearsLock = false;
+  await assert.rejects(f.service.wake(token), (error: unknown) =>
+    error instanceof MobileUseError && error.code === "MANUAL_UNLOCK_REQUIRED" && error.actionMayHaveRun);
+
+  // If /wda/unlock fails but lock recheck shows unlocked, report WAKE_FAILED rather than false success.
+  f.state.locked = true;
+  f.state.failUnlock = true;
+  f.state.unlockErrorClearsLock = true;
+  await assert.rejects(f.service.wake(token), (error: unknown) =>
+    error instanceof MobileUseError && error.code === "WAKE_FAILED" && error.actionMayHaveRun);
+});
+
+test("App terminate requires verified Runner Bundle ID on external targets, protects Runner/SpringBoard, and invalidates observations", async (t) => {
+  const unverified = await fixture(t);
+  const [unverifiedDevice] = await unverified.service.listDevices();
+  assert.ok(unverifiedDevice);
+  const unverifiedSelected = await unverified.service.selectDevice(unverifiedDevice.endpointId);
+  assert.equal(unverifiedSelected.capabilities.appTerminate, false);
+  assert.ok(unverifiedSelected.capabilities.unsupported.includes("app-terminate"));
+  const unverifiedCalls = unverified.calls.length;
+  await assert.rejects(unverified.service.terminateApp(unverifiedSelected.targetToken, "example.target-app"), (error: unknown) =>
+    error instanceof MobileUseError && error.code === "UNSUPPORTED_OPERATION" && !error.actionMayHaveRun);
+  assert.equal(unverified.calls.length, unverifiedCalls);
+
+  const f = await fixture(t, undefined, "com.example.custom.wda.xctrunner");
+  const [device] = await f.service.listDevices();
+  assert.ok(device);
+  const selected = await f.service.selectDevice(device.endpointId);
+  assert.equal(selected.capabilities.appTerminate, true);
+  assert.equal(selected.capabilities.unsupported.includes("app-terminate"), false);
+  const token = selected.targetToken;
+  await f.service.launchApp(token, "example.target-app");
+  const screen = await f.service.observe(token, undefined, false);
+  assert.deepEqual(await f.service.terminateApp(token, "example.target-app"), {
+    platform: "ios", status: "terminated", packageName: "example.target-app",
+  });
+  assert.equal(f.state.app, "com.apple.springboard");
+  await assert.rejects(f.service.act(token, screen.observation.observationId, { kind: "key", key: "HOME" }),
+    (error: unknown) => error instanceof MobileUseError && error.code === "STALE_OBSERVATION");
+
+  const callsBeforeProtected = f.calls.length;
+  for (const protectedId of [
+    "example.runner",
+    "com.example.custom.wda.xctrunner",
+    "COM.EXAMPLE.CUSTOM.WDA.XCTRUNNER",
+    "com.other.any.xctrunner",
+    "com.apple.springboard",
+  ]) {
+    await assert.rejects(f.service.terminateApp(token, protectedId), (error: unknown) =>
+      error instanceof MobileUseError && error.code === "APP_TERMINATE_FAILED" && !error.actionMayHaveRun);
+  }
+  assert.equal(f.calls.length, callsBeforeProtected);
+
+  await f.service.launchApp(token, "example.target-app");
+  f.state.terminateLeavesActive = true;
+  await assert.rejects(f.service.terminateApp(token, "example.target-app"), (error: unknown) =>
+    error instanceof MobileUseError && error.code === "APP_TERMINATE_FAILED" && error.actionMayHaveRun);
+
+  await assert.rejects(f.service.terminateApp(token, "bad;id"), (error: unknown) =>
+    error instanceof MobileUseError && error.code === "INVALID_INPUT" && !error.actionMayHaveRun);
+});
+
+test("expanded iOS native roles are clickable/scrollable and label-only elements tap by ref", async (t) => {
+  const f = await fixture(t);
+  f.state.extraTab = true;
+  const token = await select(f);
+  const screen = await f.service.observe(token, undefined, false);
+  const tab = screen.observation.elements.find((item) => item.className === "XCUIElementTypeTab" && item.label === "HomeTab");
+  assert.ok(tab);
+  assert.equal(tab.clickable, true);
+  assert.equal(tab.resourceId, null);
+  const tapped = await f.service.act(token, screen.observation.observationId, {
+    kind: "tap", target: { elementRef: tab.ref },
+  });
+  assert.equal(tapped.dispatchStatus, "dispatched");
+  const parsed = parseIosHierarchy(
+    `<AppiumAUT><XCUIElementTypeApplication name="Demo" label="Demo" value="" enabled="true" visible="true" x="0" y="0" width="40" height="80">` +
+    `<XCUIElementTypeWindow name="Main" label="" value="" enabled="true" visible="true" x="0" y="0" width="40" height="80">` +
+    `<XCUIElementTypeIcon name="AppIcon" label="App" value="" enabled="true" visible="true" x="1" y="1" width="10" height="10" />` +
+    `<XCUIElementTypeSlider name="Vol" label="Volume" value="50%" enabled="true" visible="true" x="1" y="12" width="20" height="5" />` +
+    `<XCUIElementTypeWebView name="Web" label="" value="" enabled="true" visible="true" x="0" y="20" width="40" height="50" />` +
+    `<XCUIElementTypeStaticText name="Heading" label="Title" value="Title" enabled="true" visible="true" x="1" y="71" width="20" height="5" />` +
+    `</XCUIElementTypeWindow></XCUIElementTypeApplication></AppiumAUT>`,
+    2, "example.demo", { width: 80, height: 160 },
+  );
+  assert.equal(parsed.nodes.find((n) => n.element.className === "XCUIElementTypeIcon")?.element.clickable, true);
+  assert.equal(parsed.nodes.find((n) => n.element.className === "XCUIElementTypeSlider")?.element.clickable, true);
+  assert.equal(parsed.nodes.find((n) => n.element.className === "XCUIElementTypeWebView")?.element.scrollable, true);
+  assert.equal(parsed.nodes.find((n) => n.element.className === "XCUIElementTypeStaticText")?.element.clickable, false);
+});
+
+test("iOS local .ipa path validation and installed-app parsing enforce strict safety limits", async (t) => {
+  const base = path.resolve(".test-artifacts");
+  await mkdir(base, { recursive: true });
+  const dir = await mkdtemp(path.join(base, "ios-ipa-"));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const ipa = path.join(dir, "demo.ipa");
+  const apk = path.join(dir, "demo.apk");
+  const empty = path.join(dir, "empty.ipa");
+  await writeFile(ipa, "fixture-signed-ipa");
+  await writeFile(apk, "fixture-apk");
+  await writeFile(empty, "");
+
+  assert.equal(await localIpaFile(ipa), await localIpaFile(ipa));
+  for (const bad of ["relative.ipa", apk, empty, path.join(dir, "missing.ipa"), `${ipa}\n`, "/dev/null.ipa"]) {
+    await assert.rejects(localIpaFile(bad), (error: unknown) =>
+      error instanceof MobileUseError && error.code === "INVALID_APP_FILE");
+  }
+  const symlinkFs = {
+    async lstat(targetPath: string) {
+      return { isFile: () => !targetPath.endsWith("link.ipa"), size: 128 };
+    },
+    async realpath(targetPath: string) { return targetPath; },
+    async accessReadable() {},
+  };
+  for (const [platform, validPath, linkPath] of [
+    ["darwin", "/Users/alice/Downloads/demo.ipa", "/Users/alice/Downloads/link.ipa"],
+    ["win32", "C:\\Users\\alice\\Downloads\\demo.ipa", "C:\\Users\\alice\\Downloads\\link.ipa"],
+  ] as const) {
+    assert.equal(await localIpaFile(validPath, undefined, { platform, fs: symlinkFs }), validPath);
+    await assert.rejects(localIpaFile(linkPath, undefined, { platform, fs: symlinkFs }), (error: unknown) =>
+      error instanceof MobileUseError && error.code === "INVALID_APP_FILE");
+  }
+
+  assert.deepEqual(parseIosInstalledApps(""), { platform: "ios", apps: [] });
+  assert.deepEqual(parseIosInstalledApps("example.z App Z\nexample.a App A\nexample.z Duplicate\n"), {
+    platform: "ios", apps: [{ packageName: "example.a" }, { packageName: "example.z" }],
+  });
+  assert.deepEqual(parseIosInstalledApps(JSON.stringify([
+    { CFBundleIdentifier: "com.apple.mobilesafari", CFBundleDisplayName: "Safari" },
+    { CFBundleIdentifier: "com.apple.Preferences" },
+  ])), {
+    platform: "ios",
+    apps: [{ packageName: "com.apple.Preferences" }, { packageName: "com.apple.mobilesafari" }],
+  });
+  assert.deepEqual(parseIosInstalledApps('{"CFBundleIdentifier":"example.one"}\n{"bundleId":"example.two"}\n'), {
+    platform: "ios",
+    apps: [{ packageName: "example.one" }, { packageName: "example.two" }],
+  });
+  for (const bad of ["not-a-bundle\n", '{"level":"ERROR","msg":"fail"}', "[123]", "x".repeat(2 * 1024 * 1024 + 1)]) {
+    assert.throws(() => parseIosInstalledApps(bad), (error: unknown) =>
+      error instanceof MobileUseError && error.code === "APP_LIST_UNAVAILABLE");
+  }
 });
 
 test("App launch/foreground use Bundle IDs without capture and launch invalidates prior observations", async (t) => {

@@ -329,7 +329,7 @@ for (const mode of ["legacy", "auto"]) {
     const wake = tools.tools.find((tool) => tool.name === "mobile_wake");
     assert.match(wake?.description ?? "", /without a separate wake approval prompt/);
     assert.match(wake?.description ?? "", /MANUAL_UNLOCK_REQUIRED requires manual user authentication/);
-    assert.match(wake?.description ?? "", /UNSUPPORTED_OPERATION on iOS targets/);
+    assert.match(wake?.description ?? "", /Android or iOS/);
     const observe = tools.tools.find((tool) => tool.name === "mobile_observe");
     assert.deepEqual(observe?.inputSchema.required, ["targetToken"]);
     assert.equal(observe?.inputSchema.properties?.includeScreenshot?.type, "boolean");
@@ -438,7 +438,9 @@ for (const runtime of ["external", "managed"]) {
     assert.ok(tools.some((tool) => tool.name === "mobile_observe"));
     const wake = tools.find((tool) => tool.name === "mobile_wake");
     assert.doesNotMatch(wake?.description ?? "", /Unsupported in iOS mode/);
-    assert.match(wake?.description ?? "", /Android targets only/);
+    assert.match(wake?.description ?? "", /Android or iOS device/);
+    const recording = tools.find((tool) => tool.name === "mobile_screen_recording");
+    assert.match(recording?.description ?? "", /Android targets only/);
   });
 }
 

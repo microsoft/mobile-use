@@ -1685,4 +1685,34 @@ test("explicit nonzero tunnelPort allows other UDIDs after failed startup cleanu
   await pool.control({ kind: "stop", runtimeToken: start3.runtimeToken });
 });
 
+test("repeated managed app list, install, and uninstall use unique log filenames and positional uninstall bundleId", async (t) => {
+  const f = await runtimeFixture(t, { ipa: true });
+  const ready = await f.ready();
+  assert.ok(ready.runtimeToken);
+  const selected = await f.service.selectDevice(IOS_ENDPOINT);
+  const appIpa = join(f.directory, "signed.ipa");
+  const startIndex = f.calls.length;
+
+  await f.service.listApps(selected.targetToken);
+  await f.service.listApps(selected.targetToken);
+  await f.service.installApp(selected.targetToken, appIpa);
+  await f.service.installApp(selected.targetToken, appIpa);
+  await f.service.uninstallApp(selected.targetToken, "example.demo");
+  await f.service.uninstallApp(selected.targetToken, "example.target-app");
+
+  const appCalls = f.calls.slice(startIndex).filter((call) =>
+    call.kind === "run" && (call.args.includes("apps") || call.args.includes("install") || call.args.includes("uninstall")));
+  assert.equal(appCalls.length, 6);
+  const logPaths = appCalls.map((call) => call.logPath).filter((value): value is string => typeof value === "string");
+  assert.equal(logPaths.length, 6);
+  assert.equal(new Set(logPaths).size, 6);
+
+  const uninstallCalls = appCalls.filter((call) => call.args.includes("uninstall"));
+  assert.deepEqual(uninstallCalls.map((call) => call.args.slice(-2)), [
+    ["uninstall", "example.demo"],
+    ["uninstall", "example.target-app"],
+  ]);
+  assert.equal(uninstallCalls.some((call) => call.args.includes("--bundleid")), false);
+});
+
 

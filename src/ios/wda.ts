@@ -43,6 +43,7 @@ export interface WdaProbe {
   vendorId: string;
   model: string;
   build: string;
+  runnerBundleId: string;
 }
 
 export function wdaFailure(code: ErrorCode, actionMayHaveRun = false): MobileUseError {
@@ -127,6 +128,7 @@ export class WdaClient {
       sessionId: status.sessionId, iosVersion: parsed.data.os.version,
       vendorId: device.data.uuid, model: device.data.model,
       build: JSON.stringify(parsed.data.build),
+      runnerBundleId: parsed.data.build.productBundleIdentifier,
     };
   }
 
@@ -150,6 +152,27 @@ export class WdaClient {
 
   async home(sessionId: string, signal?: AbortSignal): Promise<void> {
     await this.request("POST", "/wda/homescreen", signal, {}, true, sessionId);
+  }
+
+  async pressEnter(sessionId: string, signal?: AbortSignal): Promise<void> {
+    await this.command(sessionId, "POST", "/wda/keys", signal, { value: ["\n"] }, true);
+  }
+
+  async terminateApp(sessionId: string, bundleId: string, signal?: AbortSignal): Promise<boolean> {
+    const value = await this.command(sessionId, "POST", "/wda/apps/terminate", signal, { bundleId }, true);
+    if (typeof value === "boolean") return value;
+    if (value === null) return true;
+    throw wdaFailure("WDA_RESPONSE_INVALID", true);
+  }
+
+  async isLocked(sessionId: string, signal?: AbortSignal): Promise<boolean> {
+    const value = await this.command(sessionId, "GET", "/wda/locked", signal);
+    if (typeof value !== "boolean") throw wdaFailure("KEYGUARD_STATE_UNAVAILABLE");
+    return value;
+  }
+
+  async unlock(sessionId: string, signal?: AbortSignal): Promise<void> {
+    await this.command(sessionId, "POST", "/wda/unlock", signal, {}, true);
   }
 
   async closeSession(sessionId: string): Promise<void> {
@@ -219,10 +242,13 @@ export class WdaClient {
     };
   }
 
-  async find(sessionId: string, type: string, name: string, signal?: AbortSignal): Promise<WdaElement[]> {
+  async find(sessionId: string, type: string, name: string, signal?: AbortSignal, label = ""): Promise<WdaElement[]> {
     const literal = (value: string) => `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
+    const filter = name || !label
+      ? `type == ${literal(type)} AND name == ${literal(name)}`
+      : `type == ${literal(type)} AND label == ${literal(label)}`;
     const result = await this.command(sessionId, "POST", "/elements", signal, {
-      using: "predicate string", value: `type == ${literal(type)} AND name == ${literal(name)}`,
+      using: "predicate string", value: filter,
     }, false);
     if (!Array.isArray(result) || result.length > 100) throw wdaFailure("ELEMENT_CHANGED");
     return result.map((value: unknown) => this.element(value));
@@ -239,6 +265,19 @@ export class WdaClient {
     const type = isRecord(result) ? result.type : undefined;
     if (type === "XCUIElementTypeSecureTextField") return null;
     return this.element(result);
+  }
+
+  async isSecureFieldFocused(sessionId: string, signal?: AbortSignal): Promise<boolean> {
+    let result: unknown;
+    try { result = await this.command(sessionId, "GET", "/element/active", signal); }
+    catch (error) {
+      if (error instanceof MobileUseError && error.code === "ELEMENT_CHANGED") return false;
+      throw error;
+    }
+    if (!isRecord(result) || typeof result.type !== "string" || result.type.length === 0) {
+      throw wdaFailure("WDA_RESPONSE_INVALID");
+    }
+    return result.type === "XCUIElementTypeSecureTextField";
   }
 
   async assertHittable(sessionId: string, elementId: string, signal?: AbortSignal) {
