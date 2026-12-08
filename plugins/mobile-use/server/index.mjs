@@ -56776,6 +56776,21 @@ var IosMobileUseService = class {
     await target.wda.assertHittable(target.sessionId, element.id, signal);
     return element;
   }
+  async focusedEditor(target, previous, live, signal) {
+    const field = live.nodes.filter((node3) => node3.element.editable && node3.element.focused === true);
+    const node2 = field.length === 1 ? field[0] : void 0;
+    const before = node2 ? previous.nodes.find((item) => nodeSignature(item) === nodeSignature(node2)) : void 0;
+    if (!node2 || !before || !live.focus || !previous.focus || live.focus.id !== previous.focus.id) {
+      throw wdaFailure("ELEMENT_CHANGED");
+    }
+    this.verifyNode(previous, live, before);
+    await target.wda.assertHittable(target.sessionId, live.focus.id, signal);
+    const current = await target.wda.focused(target.sessionId, signal);
+    if (!current || current.id !== live.focus.id || !matchesWdaElement(node2, current, live.display.scale)) {
+      throw wdaFailure("ELEMENT_CHANGED");
+    }
+    return current;
+  }
   async dispatch(target, action, previous, live, signal) {
     const refNode = (ref) => {
       const index = previous.screen.observation.elements.findIndex((element) => element.ref === ref);
@@ -56849,18 +56864,7 @@ var IosMobileUseService = class {
       }
       pointerActions = [move(action.from), down, move(action.to, action.durationMs), up];
     } else if (action.kind === "type_text") {
-      const field = live.nodes.filter((node3) => node3.element.editable && node3.element.focused === true);
-      const node2 = field.length === 1 ? field[0] : void 0;
-      const before = node2 ? previous.nodes.find((item) => nodeSignature(item) === nodeSignature(node2)) : void 0;
-      if (!node2 || !before || !live.focus || !previous.focus || live.focus.id !== previous.focus.id) {
-        throw wdaFailure("ELEMENT_CHANGED");
-      }
-      this.verifyNode(previous, live, before);
-      await target.wda.assertHittable(target.sessionId, live.focus.id, signal);
-      const current = await target.wda.focused(target.sessionId, signal);
-      if (!current || current.id !== live.focus.id || !matchesWdaElement(node2, current, live.display.scale)) {
-        throw wdaFailure("ELEMENT_CHANGED");
-      }
+      const current = await this.focusedEditor(target, previous, live, signal);
       await this.assertContext(target, live, signal);
       await target.wda.command(target.sessionId, "POST", `/element/${current.id}/value`, signal, { text: action.text });
       return;
@@ -56878,6 +56882,7 @@ var IosMobileUseService = class {
             "Authenticate manually on the device; never submit credentials through automation."
           );
         }
+        await this.focusedEditor(target, previous, live, signal);
         await this.assertContext(target, live, signal);
         await target.wda.pressEnter(target.sessionId, signal);
         return;
@@ -58309,7 +58314,7 @@ var multiDeviceIsolationInstructions = joinPrompt([
 var platformCapabilityInstructions = joinPrompt([
   "Use mobile_observe, mobile_tap, mobile_swipe, mobile_press_key, mobile_input_text, and mobile_app_management across selected targets according to each target's platform capabilities.",
   "Android targets support tap/long_press/double_tap (with approved gesture-helper prepare), swipe, BACK/HOME/ENTER, ASCII and prepared-helper Unicode text input (appended at end of active focused EditText; window IDs are capture-local and pointerTarget buttons preserve native clickable flags; background node focus does not authorize typing), mobile_wake (waking and verified unsecured-keyguard dismissal), mobile_screen_recording (capabilities/start/status/stop silent MP4), and mobile_app_management (list/foreground/launch/terminate/install/uninstall).",
-  "iOS targets use WebDriverAgent over screenshot-pixel coordinates (converted to iOS points), support tap/long_press/double_tap and Unicode text input at the current cursor without helper prepare, support HOME and ENTER (never BACK; ENTER is blocked on secure password fields and never submits prohibited iOS actions), support mobile_wake (verifying unlocked state and dismissing only an unsecured lock screen), and support mobile_app_management foreground/launch/terminate by exact Bundle ID plus managed-USB list/install(.ipa)/uninstall (external-WDA-only targets reject list/install/uninstall).",
+  "iOS targets use WebDriverAgent over screenshot-pixel coordinates (converted to iOS points), support tap/long_press/double_tap and Unicode text input at the current cursor without helper prepare, support HOME and ENTER (never BACK; ENTER requires an unchanged focused non-password native editor and never submits prohibited iOS actions), support mobile_wake (verifying unlocked state and dismissing only an unsecured lock screen), and support mobile_app_management foreground/launch/terminate by exact Bundle ID plus managed-USB list/install(.ipa)/uninstall (external-WDA-only targets reject list/install/uninstall).",
   "mobile_screen_recording, mobile_start_adb_server, helper prepare, and BACK are Android-only and fail explicitly on iOS targets; never simulate iOS BACK with a guessed swipe or start unapproved recording streams.",
   "In screenshot-free mode (includeScreenshot: false), neither platform captures images during observation, input revalidation, or post-action results; coordinate gestures are blocked without screenshots.",
   "Pointer gestures enforce metadata-first guards and local visual fallback bounds ({x,y,width,height}) where supported; changed, disabled, or ambiguous controls never fall back to pixels, and stale observations are never proof of an app security block. Never replay uncertain mutations or inputs."
@@ -58402,7 +58407,7 @@ var multiPlatformToolPrompts = {
     title: "Back / Home / Enter",
     description: joinPrompt([
       "Press one key on the targetToken's device using its latest observationId (<= 120s old, consumed on attempt) and return the next observation in the same screenshot mode.",
-      "Android supports BACK, HOME, and ENTER (require specific authorization before consequential ENTER submissions). iOS supports HOME and ENTER (blocked when a secure password field is focused; never use ENTER on iOS to submit credentials, forms, messages, purchases, or permissions) and rejects BACK; never substitute a guessed swipe for BACK."
+      "Android supports BACK, HOME, and ENTER (require specific authorization before consequential ENTER submissions). iOS supports HOME and ENTER (only in an unchanged, focused non-password native editor; never use ENTER on iOS to submit credentials, forms, messages, purchases, or permissions) and rejects BACK; never substitute a guessed swipe for BACK."
     ])
   },
   mobile_input_text: {

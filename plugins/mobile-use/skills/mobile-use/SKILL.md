@@ -15,7 +15,7 @@ Use the mobile-use MCP tools, not ad-hoc ADB, `go-ios`, or shell commands. Node 
 | Screen recording | `mobile_screen_recording`: Android-only; `action.kind` is `capabilities`, `start`, `status`, or `stop`. |
 | Taps | `mobile_tap`: `action.kind` is `tap`, `long_press`, `double_tap`, or Android-only double-tap helper `prepare`. |
 | Swipes | `mobile_swipe`: `from`, `to`, optional `durationMs` and scrollable `elementRef`; otherwise full-surface `bounds` for visual fallback. |
-| Back/Home/Enter | `mobile_press_key`: `key` is `BACK`, `HOME`, or `ENTER` (`HOME` on iOS). |
+| Back/Home/Enter | `mobile_press_key`: `key` is `BACK`, `HOME`, or `ENTER` (iOS supports `HOME` and `ENTER` in an unchanged focused non-password editor). |
 | Input text | `mobile_input_text`: `action.kind` is `type_text` or Android-only helper `prepare`. |
 | Device setup and observation | `mobile_doctor`, `mobile_start_adb_server`, `mobile_ios_runtime` (managed iOS USB), `mobile_list_devices`, `mobile_select_device`, `mobile_wake` (Android), `mobile_observe`. |
 

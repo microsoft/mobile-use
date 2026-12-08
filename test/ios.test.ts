@@ -368,6 +368,35 @@ test("Home and Enter work while unsupported capabilities reject explicitly witho
   assert.equal(mutations(f).length, 2);
 });
 
+test("ENTER rejects changed or unverified focus without sending keys", async (t) => {
+  const f = await fixture(t);
+  const token = await select(f);
+  let screen = await f.service.observe(token, undefined, false);
+  f.state.focusId = "other-editor";
+  await assert.rejects(f.service.act(token, screen.observation.observationId, { kind: "key", key: "ENTER" }),
+    (error: unknown) => error instanceof MobileUseError && error.code === "ELEMENT_CHANGED" && !error.actionMayHaveRun);
+
+  f.state.focusId = "editor";
+  f.state.activeElementReply = () => ({ value: { error: "no such element" }, status: 404 });
+  screen = await f.service.observe(token, undefined, false);
+  f.state.activeElementReply = undefined;
+  await assert.rejects(f.service.act(token, screen.observation.observationId, { kind: "key", key: "ENTER" }),
+    (error: unknown) => error instanceof MobileUseError && error.code === "ELEMENT_CHANGED" && !error.actionMayHaveRun);
+
+  screen = await f.service.observe(token, undefined, false);
+  let activeCalls = 0;
+  f.state.activeElementReply = () => ({
+    value: {
+      "element-6066-11e4-a52e-4f735466cecf": ++activeCalls < 3 ? "editor" : "other-editor",
+      type: "XCUIElementTypeTextField", rect: { x: 5, y: 25, width: 20, height: 10 },
+      enabled: true, displayed: true, label: "Notes", "attribute/name": "editor", "attribute/value": "safe",
+    },
+  });
+  await assert.rejects(f.service.act(token, screen.observation.observationId, { kind: "key", key: "ENTER" }),
+    (error: unknown) => error instanceof MobileUseError && error.code === "ELEMENT_CHANGED" && !error.actionMayHaveRun);
+  assert.equal(mutations(f).length, 0);
+});
+
 test("ENTER rejects when a secure password field is focused or active-element metadata is malformed without sending keys", async (t) => {
   const f = await fixture(t);
   const token = await select(f);

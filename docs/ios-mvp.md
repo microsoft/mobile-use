@@ -199,7 +199,7 @@ identity or atomic protection against every system overlay.
 | `mobile_tap` | `tap`, stationary one-second `long_press`, or one W3C `double_tap` sequence preserving `delayMs`; no helper `prepare`. |
 | `mobile_swipe` | Screenshot-pixel endpoints inside an unchanged native surface, or explicit complete visual bounds; preserves `durationMs`. |
 | `mobile_input_text` | `type_text` into an unchanged, enabled, visible, focused non-password native editor; Unicode needs no helper. |
-| `mobile_press_key` | `HOME` and `ENTER` (`ENTER` is blocked on secure password fields and never submits prohibited iOS actions). `BACK` is unsupported; do not guess a back gesture. |
+| `mobile_press_key` | `HOME` and `ENTER` (`ENTER` requires an unchanged focused non-password native editor and never submits prohibited iOS actions). `BACK` is unsupported; do not guess a back gesture. |
 | `mobile_wake` | Checks `/wda/locked` and unlocks only an unsecured lock screen; passcode/biometric locks return `MANUAL_UNLOCK_REQUIRED`. |
 | `mobile_app_management` | `foreground`, `launch`, and `terminate` over WDA on all iOS targets (`packageName` is the exact Bundle ID, protecting the active Runner and SpringBoard); `list`, `install` (local signed `.ipa`), and `uninstall` on managed USB targets via USB-isolated `go-ios`. |
 

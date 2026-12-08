@@ -823,6 +823,22 @@ export class IosMobileUseService implements IosMobileService {
     return element;
   }
 
+  private async focusedEditor(target: IosTargetSession, previous: Snapshot, live: Snapshot, signal: AbortSignal) {
+    const field = live.nodes.filter((node) => node.element.editable && node.element.focused === true);
+    const node = field.length === 1 ? field[0] : undefined;
+    const before = node ? previous.nodes.find((item) => nodeSignature(item) === nodeSignature(node)) : undefined;
+    if (!node || !before || !live.focus || !previous.focus || live.focus.id !== previous.focus.id) {
+      throw wdaFailure("ELEMENT_CHANGED");
+    }
+    this.verifyNode(previous, live, before);
+    await target.wda.assertHittable(target.sessionId, live.focus.id, signal);
+    const current = await target.wda.focused(target.sessionId, signal);
+    if (!current || current.id !== live.focus.id || !matchesWdaElement(node, current, live.display.scale)) {
+      throw wdaFailure("ELEMENT_CHANGED");
+    }
+    return current;
+  }
+
   private async dispatch(target: IosTargetSession, action: MobileAction, previous: Snapshot, live: Snapshot, signal: AbortSignal) {
     const refNode = (ref: string) => {
       const index = previous.screen.observation.elements.findIndex((element) => element.ref === ref);
@@ -894,18 +910,7 @@ export class IosMobileUseService implements IosMobileService {
       }
       pointerActions = [move(action.from), down, move(action.to, action.durationMs), up];
     } else if (action.kind === "type_text") {
-      const field = live.nodes.filter((node) => node.element.editable && node.element.focused === true);
-      const node = field.length === 1 ? field[0] : undefined;
-      const before = node ? previous.nodes.find((item) => nodeSignature(item) === nodeSignature(node)) : undefined;
-      if (!node || !before || !live.focus || !previous.focus || live.focus.id !== previous.focus.id) {
-        throw wdaFailure("ELEMENT_CHANGED");
-      }
-      this.verifyNode(previous, live, before);
-      await target.wda.assertHittable(target.sessionId, live.focus.id, signal);
-      const current = await target.wda.focused(target.sessionId, signal);
-      if (!current || current.id !== live.focus.id || !matchesWdaElement(node, current, live.display.scale)) {
-        throw wdaFailure("ELEMENT_CHANGED");
-      }
+      const current = await this.focusedEditor(target, previous, live, signal);
       await this.assertContext(target, live, signal);
       await target.wda.command(target.sessionId, "POST", `/element/${current.id}/value`, signal, { text: action.text });
       return;
@@ -920,6 +925,7 @@ export class IosMobileUseService implements IosMobileService {
           throw new MobileUseError("TEXT_INPUT_UNSUPPORTED", "Cannot press ENTER while a secure password field is focused.",
             "Authenticate manually on the device; never submit credentials through automation.");
         }
+        await this.focusedEditor(target, previous, live, signal);
         await this.assertContext(target, live, signal);
         await target.wda.pressEnter(target.sessionId, signal);
         return;

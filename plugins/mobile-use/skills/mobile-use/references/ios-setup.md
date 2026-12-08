@@ -70,8 +70,8 @@ missing Android ADB never blocks ready iOS endpoints and vice versa):
   runs as one W3C touch sequence preserving `delayMs` without any helper
   `prepare` step. `long_press` is a fixed one-second stationary press; never
   substitute it for `tap`.
-- **Keys**: `mobile_press_key` supports `HOME` and `ENTER` on iOS (`ENTER` is
-  blocked when a secure password field is focused and must never be used to
+- **Keys**: `mobile_press_key` supports `HOME` and `ENTER` on iOS (`ENTER`
+  requires an unchanged focused non-password native editor and must never be used to
   submit forms, messages, credentials, purchases, or permissions). `BACK` is
   unsupported on iOS; never simulate `BACK` with an unapproved edge-swipe guess.
 - **Wake**: `mobile_wake` checks WDA lock state and dismisses only an unsecured

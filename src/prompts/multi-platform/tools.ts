@@ -70,7 +70,7 @@ export const multiPlatformToolPrompts: Readonly<Record<CoreToolName | "mobile_io
     title: "Back / Home / Enter",
     description: joinPrompt([
       "Press one key on the targetToken's device using its latest observationId (<= 120s old, consumed on attempt) and return the next observation in the same screenshot mode.",
-      "Android supports BACK, HOME, and ENTER (require specific authorization before consequential ENTER submissions). iOS supports HOME and ENTER (blocked when a secure password field is focused; never use ENTER on iOS to submit credentials, forms, messages, purchases, or permissions) and rejects BACK; never substitute a guessed swipe for BACK.",
+      "Android supports BACK, HOME, and ENTER (require specific authorization before consequential ENTER submissions). iOS supports HOME and ENTER (only in an unchanged, focused non-password native editor; never use ENTER on iOS to submit credentials, forms, messages, purchases, or permissions) and rejects BACK; never substitute a guessed swipe for BACK.",
     ]),
   },
   mobile_input_text: {
