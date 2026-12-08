@@ -469,13 +469,12 @@ export class ManagedIosRuntime implements IosRuntime {
       if (this.retiring || token !== this.token) return;
       const failure = await diagnoseRuntimeFailure(logPath, stage);
       if (token !== this.token) return;
-      if (!this.retiring) {
-        this.fail(failure);
-        // Background failures are recorded/logged; cleanup must wait for installation to settle.
-        try { await this.pending; } catch { /* Recorded in runtime status. */ }
-        try { await this.cleanup(); }
-        catch { processStderr("IOS_RUNTIME_CLEANUP_FAILED"); }
-      }
+      if (!this.retiring) this.fail(failure);
+      // Background failures are recorded/logged; cleanup must wait for installation to settle.
+      try { await this.pending; } catch { /* Recorded in runtime status. */ }
+      if (token !== this.token) return;
+      try { await this.cleanup(); }
+      catch { processStderr("IOS_RUNTIME_CLEANUP_FAILED"); }
       const priorFailure = this.failure;
       if (token === this.token && this.state === "failed" &&
         priorFailure?.code === "IOS_RUNTIME_FAILED" &&

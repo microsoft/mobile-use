@@ -55509,17 +55509,16 @@ var ManagedIosRuntime = class {
       if (this.retiring || token !== this.token) return;
       const failure2 = await diagnoseRuntimeFailure(logPath, stage);
       if (token !== this.token) return;
-      if (!this.retiring) {
-        this.fail(failure2);
-        try {
-          await this.pending;
-        } catch {
-        }
-        try {
-          await this.cleanup();
-        } catch {
-          processStderr("IOS_RUNTIME_CLEANUP_FAILED");
-        }
+      if (!this.retiring) this.fail(failure2);
+      try {
+        await this.pending;
+      } catch {
+      }
+      if (token !== this.token) return;
+      try {
+        await this.cleanup();
+      } catch {
+        processStderr("IOS_RUNTIME_CLEANUP_FAILED");
       }
       const priorFailure = this.failure;
       if (token === this.token && this.state === "failed" && priorFailure?.code === "IOS_RUNTIME_FAILED" && priorFailure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
