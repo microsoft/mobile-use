@@ -154,7 +154,7 @@ jobs:
             gh release upload "$TAG_NAME" "$ZIP_FILE" "$SHA_FILE" --clobber --repo "$GITHUB_REPOSITORY"
           else
             extra_args=()
-            if [[ "$TAG_NAME" == *-* ]]; then
+            if [[ "${VERSION%%+*}" == *-* ]]; then
               extra_args+=(--prerelease)
             fi
             gh release create "$TAG_NAME" "$ZIP_FILE" "$SHA_FILE" \
