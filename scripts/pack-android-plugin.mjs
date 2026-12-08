@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
+import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -480,6 +480,35 @@ async function resetDirectory(dir) {
   }
 }
 
+async function assertSafeOutputFilePath(filePath) {
+  try {
+    const existing = await lstat(filePath);
+    if (existing.isSymbolicLink()) {
+      throw new Error(`Refusing to overwrite symlink at release output path: ${filePath}.`);
+    }
+    if (!existing.isFile()) {
+      throw new Error(`Refusing to overwrite non-file entry at release output path: ${filePath}.`);
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+}
+
+async function writeOutputFileAtomically(filePath, data, encoding = undefined) {
+  await assertSafeOutputFilePath(filePath);
+  const tempPath = path.join(
+    path.dirname(filePath),
+    `.${path.basename(filePath)}.tmp-${process.pid}-${randomBytes(8).toString("hex")}`,
+  );
+  try {
+    await writeFile(tempPath, data, encoding ? { encoding, flag: "wx" } : { flag: "wx" });
+    await rename(tempPath, filePath);
+  } catch (error) {
+    await rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
 export async function extractValidatedZip(zipBuffer, destinationDir, options = {}) {
   const entries = readAndValidateZip(zipBuffer, options);
   const canonicalDest = await resolveCanonicalPath(destinationDir);
@@ -539,8 +568,10 @@ export async function packAndroidPlugin({ outDir = null, sourceDir = null } = {}
     await mkdir(targetOutDir, { recursive: true });
     const zipPath = path.join(targetOutDir, zipFileName);
     const sha256Path = path.join(targetOutDir, sha256FileName);
-    await writeFile(zipPath, zipBuffer);
-    await writeFile(sha256Path, sha256Text, "utf8");
+    await assertSafeOutputFilePath(zipPath);
+    await assertSafeOutputFilePath(sha256Path);
+    await writeOutputFileAtomically(zipPath, zipBuffer);
+    await writeOutputFileAtomically(sha256Path, sha256Text, "utf8");
 
     return {
       version: packageInfo.version,
@@ -579,7 +610,18 @@ export async function verifyAndroidPluginZip({ zipPath, sha256Path = null, extra
   let tempExtractDir = null;
   let targetExtractDir;
   if (extractDir !== null) {
-    targetExtractDir = await assertSafeOutDir(extractDir, "android-studio");
+    const zipEntryPath = path.join(
+      await resolveCanonicalPath(path.dirname(resolvedZipPath)),
+      path.basename(resolvedZipPath),
+    );
+    const shaEntryPath = path.join(
+      await resolveCanonicalPath(path.dirname(resolvedShaPath)),
+      path.basename(resolvedShaPath),
+    );
+    targetExtractDir = await assertSafeOutDir(extractDir, "android-studio", [resolvedZipPath, resolvedShaPath]);
+    if (pathsOverlap(targetExtractDir, zipEntryPath) || pathsOverlap(targetExtractDir, shaEntryPath)) {
+      throw new Error(`Refusing to extract into directory overlapping release input path: ${targetExtractDir}.`);
+    }
     await resetDirectory(targetExtractDir);
   } else {
     tempExtractDir = await mkdtemp(path.join(tmpdir(), "mobile-use-android-verify-"));

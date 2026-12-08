@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { cp, link, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1014,6 +1014,121 @@ test("pack-android-plugin.mjs enforces ZIP path safety, CLI validation, and outp
   const linkPath = path.join(builtDir, "extra-link");
   await symlink(path.join(builtDir, "assets"), linkPath, "junction");
   runPack(["--source-dir", builtDir, "--out-dir", path.join(tempWork, "out")], /Unexpected non-file entry|symlinks/);
+  await rm(linkPath, { recursive: true, force: true });
+
+  // Individual output file guards: reject symlinks/non-files, atomically replace existing files without mutating linked targets
+  const packageInfo = await json(path.join(root, "package.json"));
+  const { zipFileName, sha256FileName } = getArchiveFileNames(packageInfo.version);
+  const outputGuardDir = path.join(tempWork, "output-guard");
+  await mkdir(outputGuardDir, { recursive: true });
+  const guardZipPath = path.join(outputGuardDir, zipFileName);
+  const guardShaPath = path.join(outputGuardDir, sha256FileName);
+
+  // Repeated writes over regular output files in the same directory succeed via atomic replacement.
+  for (let pass = 0; pass < 2; pass += 1) {
+    const ok = spawnSync(process.execPath, [packScript, "--source-dir", builtDir, "--out-dir", outputGuardDir], {
+      cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000,
+    });
+    assert.equal(ok.status, 0, `${ok.error ?? ""}\n${ok.stdout}\n${ok.stderr}`);
+  }
+  await rm(guardZipPath);
+  await rm(guardShaPath);
+
+  const protectedFile = path.join(tempWork, "protected-target.txt");
+  await writeFile(protectedFile, "do not overwrite\n");
+
+  const testSymlinkAtOutput = async (targetOutputPath) => {
+    let createdFileSymlink = false;
+    try {
+      await symlink(protectedFile, targetOutputPath, "file");
+      createdFileSymlink = true;
+    } catch (error) {
+      if (error.code !== "EPERM") throw error;
+      await symlink(builtDir, targetOutputPath, "junction");
+    }
+    try {
+      runPack(
+        ["--source-dir", builtDir, "--out-dir", outputGuardDir],
+        /Refusing to overwrite symlink at release output path/,
+      );
+      assert.equal(await readFile(protectedFile, "utf8"), "do not overwrite\n");
+      if (targetOutputPath === guardShaPath) {
+        await assert.rejects(stat(guardZipPath), { code: "ENOENT" });
+      }
+    } finally {
+      await rm(targetOutputPath, { recursive: true, force: true });
+    }
+    return createdFileSymlink;
+  };
+  await testSymlinkAtOutput(guardZipPath);
+  await testSymlinkAtOutput(guardShaPath);
+
+  // Existing directory at an output file path must also be rejected.
+  await mkdir(guardZipPath);
+  runPack(
+    ["--source-dir", builtDir, "--out-dir", outputGuardDir],
+    /Refusing to overwrite non-file entry at release output path/,
+  );
+  await rm(guardZipPath, { recursive: true, force: true });
+
+  // Atomic temp-file replacement must not mutate hard-linked targets in place.
+  const hardLinkedTarget = path.join(tempWork, "hardlinked-target.txt");
+  await writeFile(hardLinkedTarget, "keep hardlink target intact\n");
+  await link(hardLinkedTarget, guardZipPath);
+  await link(hardLinkedTarget, guardShaPath);
+  const replacedHardLink = spawnSync(
+    process.execPath,
+    [packScript, "--source-dir", builtDir, "--out-dir", outputGuardDir],
+    { cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000 },
+  );
+  assert.equal(replacedHardLink.status, 0, `${replacedHardLink.error ?? ""}\n${replacedHardLink.stdout}\n${replacedHardLink.stderr}`);
+  assert.equal(await readFile(hardLinkedTarget, "utf8"), "keep hardlink target intact\n");
+
+  // --verify --extract-dir must reject directories overlapping the archive or checksum inside owned dist/ before cleanup.
+  const distRoot = path.join(root, "dist");
+  await mkdir(distRoot, { recursive: true });
+  const distReleaseDir = await mkdtemp(path.join(distRoot, "pack-guard-release-"));
+  const distShaDir = await mkdtemp(path.join(distRoot, "pack-guard-sha-"));
+  t.after(async () => {
+    await rm(distReleaseDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await rm(distShaDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+
+  const packedInDist = spawnSync(
+    process.execPath,
+    [packScript, "--source-dir", builtDir, "--out-dir", distReleaseDir],
+    { cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000 },
+  );
+  assert.equal(packedInDist.status, 0, `${packedInDist.error ?? ""}\n${packedInDist.stdout}\n${packedInDist.stderr}`);
+
+  const distZipPath = path.join(distReleaseDir, zipFileName);
+  const distShaPath = path.join(distReleaseDir, sha256FileName);
+  const distZipBefore = await readFile(distZipPath);
+  const distShaBefore = await readFile(distShaPath, "utf8");
+
+  runPack(["--verify", distZipPath, "--extract-dir", distReleaseDir], /protected build input path/);
+  assert.equal(Buffer.compare(await readFile(distZipPath), distZipBefore), 0);
+  assert.equal(await readFile(distShaPath, "utf8"), distShaBefore);
+
+  const separateShaPath = path.join(distShaDir, sha256FileName);
+  await writeFile(separateShaPath, distShaBefore, "utf8");
+  runPack(
+    ["--verify", distZipPath, "--sha256", separateShaPath, "--extract-dir", distShaDir],
+    /protected build input path/,
+  );
+  assert.equal(await readFile(separateShaPath, "utf8"), distShaBefore);
+
+  // Extracting into a non-overlapping subdirectory inside dist/ still succeeds and preserves the archive and checksum.
+  const distExtractSubdir = path.join(distReleaseDir, "extracted");
+  const verifySubdir = spawnSync(
+    process.execPath,
+    [packScript, "--verify", distZipPath, "--extract-dir", distExtractSubdir],
+    { cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000 },
+  );
+  assert.equal(verifySubdir.status, 0, `${verifySubdir.error ?? ""}\n${verifySubdir.stdout}\n${verifySubdir.stderr}`);
+  assert.ok((await stat(path.join(distExtractSubdir, "server", "index.mjs"))).isFile());
+  assert.equal(Buffer.compare(await readFile(distZipPath), distZipBefore), 0);
+  assert.equal(await readFile(distShaPath, "utf8"), distShaBefore);
 });
 
 test("extracted Android plugin archive contains only Android files and starts the 12-tool Android MCP server cleanly over stdio", async (t) => {
