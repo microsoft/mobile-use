@@ -53487,7 +53487,12 @@ var WdaClient = class {
     }
   }
   async probe(signal) {
-    const status = await this.request("GET", "/status", signal);
+    const [statusResult, infoResult] = await Promise.allSettled([
+      this.request("GET", "/status", signal),
+      this.request("GET", "/wda/device/info", signal)
+    ]);
+    if (statusResult.status === "rejected") throw statusResult.reason;
+    const status = statusResult.value;
     const parsed = external_exports.object({
       ready: external_exports.literal(true),
       os: external_exports.object({ name: external_exports.literal("iOS"), version: external_exports.string().regex(/^\d+\.\d+(?:\.\d+)?$/) }),
@@ -53498,7 +53503,8 @@ var WdaClient = class {
     if (parsed.data.ios?.simulatorVersion !== void 0 || Number(parsed.data.os.version.split(".")[0]) < 17) {
       throw wdaFailure("DEVICE_UNSUPPORTED");
     }
-    const info = await this.request("GET", "/wda/device/info", signal);
+    if (infoResult.status === "rejected") throw infoResult.reason;
+    const info = infoResult.value;
     const device = external_exports.object({
       uuid: external_exports.string().uuid(),
       model: external_exports.string().min(1).max(128),
@@ -53564,15 +53570,21 @@ var WdaClient = class {
     return parsed.data;
   }
   async screen(sessionId, signal) {
+    const [screenResult, rotationResult] = await Promise.allSettled([
+      this.command(sessionId, "GET", "/wda/screen", signal),
+      this.command(sessionId, "GET", "/rotation", signal)
+    ]);
+    if (screenResult.status === "rejected") throw screenResult.reason;
+    if (rotationResult.status === "rejected") throw rotationResult.reason;
     const parsed = external_exports.object({
       screenSize: external_exports.object({ width: external_exports.number().positive().max(8192), height: external_exports.number().positive().max(8192) }),
       scale: external_exports.number().positive().max(4)
-    }).safeParse(await this.command(sessionId, "GET", "/wda/screen", signal));
+    }).safeParse(screenResult.value);
     const rotation = external_exports.object({
       x: external_exports.literal(0),
       y: external_exports.literal(0),
       z: external_exports.union([external_exports.literal(0), external_exports.literal(90), external_exports.literal(180), external_exports.literal(270)])
-    }).safeParse(await this.command(sessionId, "GET", "/rotation", signal));
+    }).safeParse(rotationResult.value);
     if (!parsed.success || !rotation.success) throw wdaFailure("DISPLAY_STATE_UNAVAILABLE");
     const { screenSize, scale } = parsed.data;
     const width = Math.round(screenSize.width * scale);
@@ -53917,7 +53929,7 @@ function nodeSignature(node2) {
 
 // src/ios/runtime.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { mkdir, open as open3, readFile, stat as stat2, unlink } from "node:fs/promises";
+import { mkdir, open as open4, readFile, stat as stat2, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { createServer as createServer3 } from "node:net";
 import { isAbsolute, join } from "node:path";
@@ -54630,8 +54642,8 @@ function parseUsbDevices(value) {
   return devices;
 }
 var AppleUsbBackend = class {
-  constructor(open4 = openMux) {
-    this.open = open4;
+  constructor(open5 = openMux) {
+    this.open = open5;
   }
   open;
   async list(signal) {
@@ -54889,7 +54901,8 @@ import { execFile as execFile2, spawn as spawn2 } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { once } from "node:events";
 import { promisify } from "node:util";
-import { writeFile as writeFile2 } from "node:fs/promises";
+import { open as open3, writeFile as writeFile2 } from "node:fs/promises";
+var runtimeLogTailBytes = 64 * 1024;
 function runtimeFailure(code, uncertain = false) {
   return new MobileUseError(
     code,
@@ -54898,6 +54911,76 @@ function runtimeFailure(code, uncertain = false) {
     false,
     uncertain
   );
+}
+function classifyRuntimeFailureLog(logText, stage, uncertain = false) {
+  if (!logText) return null;
+  if (stage === "runwda" && /did not find test app|cannot get test app information|could not find .*xctrunner|no app found/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "The configured WebDriverAgent Runner is not installed on this iOS device.",
+      "Verify MOBILE_USE_IOS_RUNNER_BUNDLE_ID matches the signed Runner, or ask the user to approve starting mobile_ios_runtime with installRunner: true using a signed .ipa.",
+      false,
+      uncertain
+    );
+  }
+  if (/developer mode.*(?:disabled|not enabled|required|off)|enable developer mode|0xe8008022/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "Developer Mode is not enabled on this iOS device.",
+      "Enable Settings > Privacy & Security > Developer Mode on the iPhone/iPad, restart if prompted, unlock it, and start mobile_ios_runtime again.",
+      false,
+      uncertain
+    );
+  }
+  if (/0xe8008019|not been explicitly trusted|untrusted developer|profile has not been explicitly trusted/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "The WebDriverAgent Runner Developer App profile is not trusted on this device.",
+      "On the unlocked iPhone/iPad, open Settings > General > VPN & Device Management, trust the Developer App profile, and start mobile_ios_runtime again.",
+      false,
+      uncertain
+    );
+  }
+  if (/0xe8008015|0xe8008016|0xe8008018|applicationverificationfailed|provisioning profile|code signature|signature is invalid|profile.*expired|certificate.*expired/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "The WebDriverAgent Runner signature or provisioning profile is invalid or expired.",
+      "Personal Apple ID signatures expire after 7 days. Re-sign WebDriverAgentRunner.ipa for this device UDID, start mobile_ios_runtime with installRunner: true (after user approval), and re-trust the Developer App.",
+      false,
+      uncertain
+    );
+  }
+  if (/timed out while enabling automation mode|device is locked|kAMDPasswordProtectedError|passcode protected|unlock the device/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "The iOS device was locked or did not enable automation mode in time while starting WebDriverAgent.",
+      "Unlock the iPhone/iPad manually, keep it awake on the home screen, stop this runtime if needed, and start mobile_ios_runtime again.",
+      false,
+      uncertain
+    );
+  }
+  return null;
+}
+async function readLogTail(logPath) {
+  if (!logPath) return "";
+  try {
+    const handle = await open3(logPath, "r");
+    try {
+      const { size } = await handle.stat();
+      if (size <= 0) return "";
+      const length = Math.min(size, runtimeLogTailBytes);
+      const buffer = Buffer.alloc(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, Math.max(0, size - length));
+      return buffer.subarray(0, bytesRead).toString("utf8");
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return "";
+  }
+}
+async function diagnoseRuntimeFailure(logPath, stage, uncertain = false) {
+  return classifyRuntimeFailureLog(await readLogTail(logPath), stage, uncertain) ?? runtimeFailure("IOS_RUNTIME_FAILED", uncertain);
 }
 var execute = promisify(execFile2);
 function childEnvironment(environment) {
@@ -55323,6 +55406,7 @@ var ManagedIosRuntime = class {
     await this.verify(token, signal);
     const binding = this.binding();
     const logs = join(this.config.stateDirectory, "logs");
+    const logPath = join(logs, `app-install-${token}-${randomUUID4()}.log`);
     try {
       await this.commands.run(
         this.config.executable,
@@ -55330,13 +55414,23 @@ var ManagedIosRuntime = class {
         3e5,
         signal,
         true,
-        join(logs, `app-install-${token}-${randomUUID4()}.log`),
+        logPath,
         this.nativeEnvironment()
       );
     } catch (error62) {
       const failure2 = publicError(error62);
       if (["CANCELLED", "DEVICE_NOT_FOUND", "TRANSPORT_LOST", "IOS_RUNTIME_NOT_READY", "IOS_RUNTIME_CONFLICT"].includes(failure2.code)) {
         throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+      }
+      const classified = classifyRuntimeFailureLog(await readLogTail(logPath), "install", true);
+      if (classified && /signature or provisioning profile/i.test(classified.message)) {
+        throw new MobileUseError(
+          "APP_INSTALL_FAILED",
+          "The local .ipa signature or provisioning profile is invalid or expired for this iOS device.",
+          "Re-sign the .ipa with a valid provisioning profile that includes this device UDID (personal Apple ID profiles expire after 7 days) before retrying manually.",
+          false,
+          true
+        );
       }
       throw new MobileUseError(
         "APP_INSTALL_FAILED",
@@ -55409,11 +55503,13 @@ var ManagedIosRuntime = class {
     this.controller.abort();
     this.onLost(this.lostEvent());
   }
-  watch(process3) {
+  watch(process3, stage, logPath) {
     const token = this.token;
     void process3.exited.then(async () => {
       if (this.retiring || token !== this.token) return;
-      this.fail(runtimeFailure("IOS_RUNTIME_FAILED"));
+      const failure2 = await diagnoseRuntimeFailure(logPath, stage);
+      if (this.retiring || token !== this.token) return;
+      this.fail(failure2);
       try {
         await this.pending;
       } catch {
@@ -55422,6 +55518,10 @@ var ManagedIosRuntime = class {
         await this.cleanup();
       } catch {
         processStderr("IOS_RUNTIME_CLEANUP_FAILED");
+      }
+      if (this.state === "failed" && this.failure?.code === "IOS_RUNTIME_FAILED" && this.failure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
+        const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, this.failure.actionMayHaveRun);
+        if (classified) this.failure = classified.toJSON();
       }
     });
   }
@@ -55539,7 +55639,7 @@ var ManagedIosRuntime = class {
       }
       await mkdir(join(this.config.stateDirectory, "locks"), { recursive: true, mode: 448 });
       const lockPath = join(this.config.stateDirectory, "locks", `${this.udid}.lock`);
-      const lock = await open3(lockPath, "wx", 384).catch(() => {
+      const lock = await open4(lockPath, "wx", 384).catch(() => {
         throw runtimeFailure("IOS_RUNTIME_CONFLICT");
       });
       this.lockPath = lockPath;
@@ -55566,23 +55666,32 @@ var ManagedIosRuntime = class {
       const logs = join(this.config.stateDirectory, "logs");
       for (const directory of [pairs, images, logs]) await mkdir(directory, { recursive: true, mode: 448 });
       const global = ["--udid", this.udid, "--tunnel-info-host", "127.0.0.1", "--tunnel-info-port", String(port)];
+      const tunnelLogPath = join(logs, `tunnel-${this.token}.log`);
       this.tunnel = await this.commands.start(
         this.config.executable,
         [...global, "tunnel", "start", "--userspace", "--pair-record-path", pairs],
-        join(logs, `tunnel-${this.token}.log`),
+        tunnelLogPath,
         this.nativeEnvironment()
       );
-      this.watch(this.tunnel);
+      this.watch(this.tunnel, "tunnel", tunnelLogPath);
       await this.wait(() => (this.options.tunnelCheck ?? checkTunnel)(port, selected.udid, signal), signal);
-      await this.commands.run(
-        this.config.executable,
-        [...global, "image", "auto", "--basedir", images],
-        6e5,
-        signal,
-        true,
-        join(logs, `image-${this.token}.log`),
-        this.nativeEnvironment()
-      );
+      const imageLogPath = join(logs, `image-${this.token}.log`);
+      try {
+        await this.commands.run(
+          this.config.executable,
+          [...global, "image", "auto", "--basedir", images],
+          6e5,
+          signal,
+          true,
+          imageLogPath,
+          this.nativeEnvironment()
+        );
+      } catch (error62) {
+        if (error62 instanceof MobileUseError && error62.code === "IOS_RUNTIME_FAILED") {
+          throw await diagnoseRuntimeFailure(imageLogPath, "image", error62.actionMayHaveRun);
+        }
+        throw error62;
+      }
       this.mutated = true;
       checkCancelled(signal);
       this.assertRunning();
@@ -55601,15 +55710,23 @@ var ManagedIosRuntime = class {
         await this.assertNoWda(signal);
         const ipaPath = this.config.ipaPath;
         if (!ipaPath) throw runtimeFailure("IOS_RUNTIME_CONFIG_INVALID");
-        await this.commands.run(
-          this.config.executable,
-          [...global, "install", "--path", ipaPath],
-          3e5,
-          void 0,
-          true,
-          join(logs, `install-${this.token}.log`),
-          this.nativeEnvironment()
-        );
+        const installLogPath = join(logs, `install-${this.token}.log`);
+        try {
+          await this.commands.run(
+            this.config.executable,
+            [...global, "install", "--path", ipaPath],
+            3e5,
+            void 0,
+            true,
+            installLogPath,
+            this.nativeEnvironment()
+          );
+        } catch (error62) {
+          if (error62 instanceof MobileUseError && error62.code === "IOS_RUNTIME_FAILED") {
+            throw await diagnoseRuntimeFailure(installLogPath, "install", error62.actionMayHaveRun);
+          }
+          throw error62;
+        }
         this.installed = true;
       }
       checkCancelled(signal);
@@ -55622,12 +55739,14 @@ var ManagedIosRuntime = class {
   async launch() {
     const signal = this.controller.signal;
     this.state = "starting";
+    let wdaLogPath;
     try {
       checkCancelled(signal);
       this.assertRunning();
       if (!this.udid || !this.proxy) throw runtimeFailure("IOS_RUNTIME_NOT_READY");
       if (!(await this.usb.list(signal)).some((entry) => entry.udid === this.udid)) throw usbFailureForLoss();
       await this.assertNoWda(signal);
+      wdaLogPath = join(this.config.stateDirectory, "logs", `wda-${this.token}.log`);
       this.wda = await this.commands.start(this.config.executable, [
         "--udid",
         this.udid,
@@ -55642,8 +55761,8 @@ var ManagedIosRuntime = class {
         this.config.bundleId,
         "--xctestconfig",
         "WebDriverAgentRunner.xctest"
-      ], join(this.config.stateDirectory, "logs", `wda-${this.token}.log`), this.nativeEnvironment());
-      this.watch(this.wda);
+      ], wdaLogPath, this.nativeEnvironment());
+      this.watch(this.wda, "runwda", wdaLogPath);
       const client = new WdaClient(this.proxy.url, 2e3);
       await this.wait(async () => {
         const probe = await client.probe(signal);
@@ -55655,17 +55774,25 @@ var ManagedIosRuntime = class {
       }, signal);
       this.state = "ready";
     } catch (error62) {
-      await this.failedOperation(error62);
+      await this.failedOperation(error62, "runwda", wdaLogPath);
     }
   }
-  async failedOperation(error62) {
-    this.fail(error62);
+  async failedOperation(error62, stage, logPath) {
+    let resolved = error62;
+    if (stage && logPath && error62 instanceof MobileUseError && error62.code === "IOS_RUNTIME_FAILED") {
+      resolved = await diagnoseRuntimeFailure(logPath, stage, error62.actionMayHaveRun);
+    }
+    this.fail(resolved);
     try {
       await this.cleanup();
     } catch {
       throw runtimeFailure("IOS_RUNTIME_CLEANUP_FAILED", this.mutated || this.installed);
     }
-    const failure2 = this.failure ?? publicError(error62).toJSON();
+    if (stage && logPath && this.state === "failed" && this.failure?.code === "IOS_RUNTIME_FAILED" && this.failure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
+      const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, this.failure.actionMayHaveRun);
+      if (classified) this.failure = classified.toJSON();
+    }
+    const failure2 = this.failure ?? publicError(resolved).toJSON();
     throw new MobileUseError(
       failure2.code,
       failure2.message,
@@ -56662,34 +56789,72 @@ var IosMobileUseService = class {
       }
     }, request);
   }
-  async capture(target, signal, includeScreenshot) {
-    await this.ensure(target, signal);
-    await target.wda.assertUnlocked(target.sessionId, signal);
+  async readContext(target, signal) {
+    const [ensureResult, unlockResult, screenResult, appResult] = await Promise.allSettled([
+      this.ensure(target, signal),
+      target.wda.assertUnlocked(target.sessionId, signal),
+      target.wda.screen(target.sessionId, signal),
+      target.wda.activeApp(target.sessionId, signal)
+    ]);
+    if (ensureResult.status === "rejected") throw ensureResult.reason;
+    if (unlockResult.status === "rejected") throw unlockResult.reason;
+    if (screenResult.status === "rejected") throw screenResult.reason;
+    if (appResult.status === "rejected") throw appResult.reason;
+    checkCancelled(signal);
+    return { display: screenResult.value, app: appResult.value };
+  }
+  requiresVisualGuard(action, previous) {
+    if (action.kind === "tap" || action.kind === "double_tap" || action.kind === "long_press") {
+      if ("elementRef" in action.target) return false;
+      const point = action.target;
+      const candidates = previous.nodes.filter((item) => item.element.clickable && containsPoint(item.element.bounds, point));
+      return candidates.length === 0;
+    }
+    if (action.kind === "swipe") {
+      if (action.elementRef) {
+        const index = previous.screen.observation.elements.findIndex((element) => element.ref === action.elementRef);
+        const surface2 = previous.nodes[index];
+        return Boolean(surface2 && !surface2.name);
+      }
+      const candidates = previous.nodes.filter((node2) => node2.element.scrollable && containsPoint(node2.element.bounds, action.from));
+      if (candidates.length > 1) return false;
+      const surface = candidates[0];
+      return !surface || !surface.name;
+    }
+    return false;
+  }
+  async capture(target, signal, includeScreenshot, readFocus = true) {
     const startedAt = new Date(this.now()).toISOString();
     const start = performance.now();
-    const display = await target.wda.screen(target.sessionId, signal);
-    const app = await target.wda.activeApp(target.sessionId, signal);
-    const hierarchyStart = performance.now();
-    const hierarchy = parseIosHierarchy(await target.wda.source(target.sessionId, signal), display.scale, app.bundleId, display);
-    const hierarchyDurationMs = Math.round(performance.now() - hierarchyStart);
-    const focus = hierarchy.nodes.some((node2) => node2.element.editable) ? await target.wda.focused(target.sessionId, signal) : null;
+    const { display, app } = await this.readContext(target, signal);
+    let hierarchyDurationMs = 0;
+    let screenshotDurationMs = null;
+    const sourcePromise = (async () => {
+      const hierarchyStart = performance.now();
+      const xml = await target.wda.source(target.sessionId, signal);
+      const parsed = parseIosHierarchy(xml, display.scale, app.bundleId, display);
+      hierarchyDurationMs = Math.round(performance.now() - hierarchyStart);
+      return parsed;
+    })();
+    const screenshotPromise = includeScreenshot ? (async () => {
+      const screenshotStart = performance.now();
+      const raw = await target.wda.screenshot(target.sessionId, signal);
+      const decoded = decodePng(raw);
+      if (decoded.width !== display.width || decoded.height !== display.height) throw wdaFailure("STALE_OBSERVATION");
+      screenshotDurationMs = Math.round(performance.now() - screenshotStart);
+      return raw;
+    })() : Promise.resolve(null);
+    const [sourceResult, screenshotResult] = await Promise.allSettled([sourcePromise, screenshotPromise]);
+    if (sourceResult.status === "rejected") throw sourceResult.reason;
+    if (screenshotResult.status === "rejected") throw screenshotResult.reason;
+    const hierarchy = sourceResult.value;
+    const image = screenshotResult.value;
+    const focus = readFocus && hierarchy.nodes.some((node2) => node2.element.editable) ? await target.wda.focused(target.sessionId, signal) : null;
     const focused = focus ? hierarchy.nodes.filter((node2) => node2.element.editable && matchesWdaElement(node2, focus, display.scale)) : [];
     if (focused.length === 1) {
       for (const node2 of hierarchy.nodes) if (node2.element.editable) node2.element.focused = node2 === focused[0];
     }
-    let image = null;
-    let screenshotDurationMs = null;
-    if (includeScreenshot) {
-      const screenshotStart = performance.now();
-      image = await target.wda.screenshot(target.sessionId, signal);
-      const decoded = decodePng(image);
-      if (decoded.width !== display.width || decoded.height !== display.height) throw wdaFailure("STALE_OBSERVATION");
-      screenshotDurationMs = Math.round(performance.now() - screenshotStart);
-    }
-    const afterApp = await target.wda.activeApp(target.sessionId, signal);
-    const afterDisplay = await target.wda.screen(target.sessionId, signal);
-    await target.wda.assertUnlocked(target.sessionId, signal);
-    await this.ensure(target, signal);
+    const { app: afterApp, display: afterDisplay } = await this.readContext(target, signal);
     if (app.bundleId !== afterApp.bundleId || app.pid !== afterApp.pid || JSON.stringify(display) !== JSON.stringify(afterDisplay)) throw wdaFailure("STALE_OBSERVATION");
     const createdAt = this.now();
     const warnings = [
@@ -56797,7 +56962,7 @@ var IosMobileUseService = class {
       return previous.nodes[index];
     };
     const coordinateMode = () => {
-      if (!previous.screen.image || !live.screen.image) throw wdaFailure("CAPTURE_UNAVAILABLE");
+      if (!previous.screen.image) throw wdaFailure("CAPTURE_UNAVAILABLE");
     };
     const verifyStart = (point, swipe = false) => {
       const metadata = (snapshot) => JSON.stringify(snapshot.nodes.filter((node2) => (node2.element.clickable || swipe && node2.element.scrollable) && containsPoint(node2.element.bounds, point)).map(nodeSignature).sort());
@@ -56897,12 +57062,8 @@ var IosMobileUseService = class {
     });
   }
   async assertContext(target, snapshot, signal) {
-    await this.ensure(target, signal);
-    await target.wda.assertUnlocked(target.sessionId, signal);
-    const app = await target.wda.activeApp(target.sessionId, signal);
-    const display = await target.wda.screen(target.sessionId, signal);
+    const { app, display } = await this.readContext(target, signal);
     if (app.bundleId !== snapshot.app.bundleId || app.pid !== snapshot.app.pid || JSON.stringify(display) !== JSON.stringify(snapshot.display)) throw wdaFailure("STALE_OBSERVATION");
-    checkCancelled(signal);
   }
   act(token, observationId, input2, request) {
     return this.serializeTarget(token, async (target) => {
@@ -56925,8 +57086,15 @@ var IosMobileUseService = class {
       }
       const signal = this.signal(target, request);
       const includeScreenshot = previous.screen.observation.screenshot.status !== "skipped";
-      const live = await this.capture(target, signal, includeScreenshot);
-      if (JSON.stringify(previous.display) !== JSON.stringify(live.display) || previous.app.bundleId !== live.app.bundleId || previous.app.pid !== live.app.pid) throw wdaFailure("STALE_OBSERVATION");
+      let live;
+      if (action.kind === "key" && action.key === "HOME") {
+        live = previous;
+      } else {
+        const needLiveScreenshot = includeScreenshot && this.requiresVisualGuard(action, previous);
+        const needLiveFocus = action.kind === "type_text" || action.kind === "key" && action.key === "ENTER";
+        live = await this.capture(target, signal, needLiveScreenshot, needLiveFocus);
+        if (JSON.stringify(previous.display) !== JSON.stringify(live.display) || previous.app.bundleId !== live.app.bundleId || previous.app.pid !== live.app.pid) throw wdaFailure("STALE_OBSERVATION");
+      }
       try {
         await this.dispatch(target, action, previous, live, signal);
       } catch (error62) {

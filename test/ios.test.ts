@@ -751,3 +751,55 @@ test("opposite portrait and landscape rotations block old refs even with unchang
     });
   }
 });
+
+test("act skips unused pre-action screenshots, focus and source while preserving visual fallback and ENTER focus checks", async (t) => {
+  const f = await fixture(t);
+  const token = await select(f);
+
+  // 1. elementRef tap skips pre-action /screenshot and /element/active, capturing only post-action screenshot.
+  let screen = await f.service.observe(token);
+  let start = f.calls.length;
+  let result = await f.service.act(token, screen.observation.observationId, {
+    kind: "tap", target: { elementRef: ref(screen, "button") },
+  });
+  let calls = f.calls.slice(start);
+  let dispatchIdx = calls.findIndex((call) => call.method === "POST" && call.path.endsWith("/actions"));
+  assert.ok(dispatchIdx > 0);
+  assert.equal(calls.slice(0, dispatchIdx).some((call) => call.path.endsWith("/screenshot")), false);
+  assert.equal(calls.slice(0, dispatchIdx).some((call) => call.path.endsWith("/element/active")), false);
+  assert.equal(calls.slice(dispatchIdx + 1).filter((call) => call.path.endsWith("/screenshot")).length, 1);
+
+  // 2. HOME skips pre-action /source, /screenshot and /element/active, while still verifying owned session + context.
+  start = f.calls.length;
+  result = await f.service.act(token, result.after!.observation.observationId, { kind: "key", key: "HOME" });
+  calls = f.calls.slice(start);
+  dispatchIdx = calls.findIndex((call) => call.method === "POST" && call.path === "/wda/homescreen");
+  assert.ok(dispatchIdx > 0);
+  assert.equal(calls.slice(0, dispatchIdx).some((call) => call.path.includes("/source")), false);
+  assert.equal(calls.slice(0, dispatchIdx).some((call) => call.path.endsWith("/screenshot")), false);
+  assert.equal(calls.slice(0, dispatchIdx).some((call) => call.path.endsWith("/element/active")), false);
+  assert.equal(calls.slice(dispatchIdx + 1).filter((call) => call.path.endsWith("/screenshot")).length, 1);
+
+  // 3. ENTER skips pre-action /screenshot while still verifying focus via /source and /element/active.
+  start = f.calls.length;
+  result = await f.service.act(token, result.after!.observation.observationId, { kind: "key", key: "ENTER" });
+  calls = f.calls.slice(start);
+  dispatchIdx = calls.findIndex((call) => call.method === "POST" && call.path.endsWith("/wda/keys"));
+  assert.ok(dispatchIdx > 0);
+  assert.equal(calls.slice(0, dispatchIdx).some((call) => call.path.endsWith("/screenshot")), false);
+  assert.equal(calls.slice(0, dispatchIdx).some((call) => call.path.includes("/source")), true);
+  assert.equal(calls.slice(0, dispatchIdx).some((call) => call.path.endsWith("/element/active")), true);
+
+  // 4. Custom-drawn visual fallback coordinate tap still captures pre-action /screenshot and enforces visual guard.
+  start = f.calls.length;
+  result = await f.service.act(token, result.after!.observation.observationId, {
+    kind: "tap", target: { x: 65, y: 20, bounds: { x: 60, y: 10, width: 10, height: 20 } },
+  });
+  calls = f.calls.slice(start);
+  dispatchIdx = calls.findIndex((call) => call.method === "POST" && call.path.endsWith("/actions"));
+  assert.ok(dispatchIdx > 0);
+  assert.equal(calls.slice(0, dispatchIdx).filter((call) => call.path.endsWith("/screenshot")).length, 1);
+  assert.equal(calls.slice(dispatchIdx + 1).filter((call) => call.path.endsWith("/screenshot")).length, 1);
+  assert.equal(result.dispatchStatus, "dispatched");
+});
+

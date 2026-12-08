@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createConnection, createServer } from "node:net";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
@@ -10,7 +10,9 @@ import test from "node:test";
 import { MobileUseError } from "../src/errors.js";
 import { createMobileService } from "../src/service-factory.js";
 import { IosMobileUseService } from "../src/ios/device-session.js";
-import { runtimeCommands, runtimeFailure, type OwnedProcess, type RuntimeCommands } from "../src/ios/runtime-process.js";
+import {
+  classifyRuntimeFailureLog, runtimeCommands, runtimeFailure, type OwnedProcess, type RuntimeCommands,
+} from "../src/ios/runtime-process.js";
 import { availableTunnelPort, ManagedIosRuntime, ManagedIosRuntimePool, readRuntimeConfig } from "../src/ios/runtime.js";
 import { MuxConnection, usbFailure, type UsbBackend } from "../src/ios/usb.js";
 import { createIosFixture } from "./ios-fixture.js";
@@ -1714,5 +1716,129 @@ test("repeated managed app list, install, and uninstall use unique log filenames
   ]);
   assert.equal(uninstallCalls.some((call) => call.args.includes("--bundleid")), false);
 });
+
+test("runtime failure log classification returns actionable sanitized guidance without leaking raw logs", async (t) => {
+  const cases: Array<{ stage: "runwda" | "install" | "image"; log: string; expectMessage: RegExp; expectRemediation: RegExp }> = [
+    {
+      stage: "runwda",
+      log: "ERROR Did not find test app for com.secret.user.runner.xctrunner private-token-123",
+      expectMessage: /not installed/i,
+      expectRemediation: /installRunner: true/i,
+    },
+    {
+      stage: "install",
+      log: "ERROR ApplicationVerificationFailed 0xe8008015 provisioning profile expired private-token-123",
+      expectMessage: /signature or provisioning profile/i,
+      expectRemediation: /7 days/i,
+    },
+    {
+      stage: "runwda",
+      log: "ERROR 0xe8008019 profile has not been explicitly trusted private-token-123",
+      expectMessage: /not trusted/i,
+      expectRemediation: /VPN & Device Management/i,
+    },
+    {
+      stage: "runwda",
+      log: "ERROR Timed out while enabling automation mode private-token-123",
+      expectMessage: /locked|automation mode/i,
+      expectRemediation: /Unlock/i,
+    },
+    {
+      stage: "image",
+      log: "ERROR 0xe8008022 Developer Mode is disabled private-token-123",
+      expectMessage: /Developer Mode/i,
+      expectRemediation: /Privacy & Security > Developer Mode/i,
+    },
+  ];
+  for (const item of cases) {
+    const classified = classifyRuntimeFailureLog(item.log, item.stage, true);
+    assert.ok(classified);
+    assert.equal(classified.code, "IOS_RUNTIME_FAILED");
+    assert.equal(classified.actionMayHaveRun, true);
+    assert.match(classified.message, item.expectMessage);
+    assert.match(classified.remediation, item.expectRemediation);
+    assert.equal(classified.message.includes("private-token-123"), false);
+    assert.equal(classified.remediation.includes("private-token-123"), false);
+  }
+  assert.equal(classifyRuntimeFailureLog("unrelated private-token-123", "runwda"), null);
+
+  // End-to-end ManagedIosRuntime surfaces classified sanitized diagnostics on runwda & app-install failures.
+  const directory = await mkdtemp(join(tmpdir(), "mobile-use-runtime-diag-"));
+  const ipaPath = join(directory, "signed.ipa");
+  await writeFile(ipaPath, "ipa-bytes");
+  t.after(async () => {
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const usb: UsbBackend = {
+    async readBuid() { return "fixture-buid"; },
+    async readPairRecord() { return Buffer.from("pair"); },
+    async list() { return [{ udid: IOS_UDID, deviceId: 1 }]; },
+    async connect() { throw usbFailure("WDA_UNAVAILABLE"); },
+  };
+  let failRunWdaLog = "";
+  const commands: RuntimeCommands = {
+    async run(_file, args, _timeout, _signal, mutating, logPath) {
+      if (args[0] === "version") return JSON.stringify({ version: "v1.3.2" });
+      if (args.includes("info")) return JSON.stringify({ UniqueDeviceID: IOS_UDID, ProductVersion: "18.5" });
+      if (args.includes("image") && args.includes("list")) {
+        return JSON.stringify({ level: "INFO", msg: "image signature", signature: "aabbccdd" });
+      }
+      if (args.includes("install") && logPath) {
+        await writeFile(logPath, "ApplicationVerificationFailed 0xe8008015 secret-apple-id@example.com");
+        throw runtimeFailure("IOS_RUNTIME_FAILED", mutating);
+      }
+      return "";
+    },
+    async start(_file, args, logPath) {
+      if (args.includes("runwda") && failRunWdaLog) {
+        await writeFile(logPath, failRunWdaLog);
+        return {
+          exited: Promise.resolve(),
+          assertRunning() { throw runtimeFailure("IOS_RUNTIME_FAILED"); },
+          async stop() {},
+        };
+      }
+      let stopped = false;
+      let resolveExited: (() => void) | undefined;
+      const exited = new Promise<void>((resolve) => { resolveExited = resolve; });
+      return {
+        exited,
+        assertRunning() { if (stopped) throw runtimeFailure("IOS_RUNTIME_FAILED"); },
+        async stop() { stopped = true; resolveExited?.(); },
+      };
+    },
+  };
+
+  // 1. Runner install failure classifies 7-day signing expiry without leaking raw email.
+  const runtime1 = new ManagedIosRuntime(
+    { executable: "fixture-go-ios", bundleId: "example.runner.xctrunner", ipaPath, stateDirectory: directory, devicePort: 8100, tunnelPort: 0 },
+    usb, commands, { platform: "darwin", tunnelCheck: async () => {}, readinessTimeoutMs: 500, pollMs: 5, stopTimeoutMs: 50 },
+  );
+  await runtime1.control({ kind: "start", endpointId: IOS_ENDPOINT, installRunner: true });
+  const failedInstall = await waitRuntimeState(runtime1, "failed");
+  assert.equal(failedInstall.error?.code, "IOS_RUNTIME_FAILED");
+  assert.match(failedInstall.error?.message ?? "", /signature or provisioning profile/i);
+  assert.match(failedInstall.error?.remediation ?? "", /7 days/i);
+  assert.equal((failedInstall.error?.message ?? "").includes("secret-apple-id"), false);
+  assert.equal((failedInstall.error?.remediation ?? "").includes("secret-apple-id"), false);
+
+  // 2. runwda failure classifies missing Runner without leaking raw bundle/secret.
+  failRunWdaLog = "Did not find test app for example.runner.xctrunner secret-udid-leak";
+  const runtime2 = new ManagedIosRuntime(
+    { executable: "fixture-go-ios", bundleId: "example.runner.xctrunner", ipaPath, stateDirectory: directory, devicePort: 8100, tunnelPort: 0 },
+    usb, commands, { platform: "darwin", tunnelCheck: async () => {}, readinessTimeoutMs: 500, pollMs: 5, stopTimeoutMs: 50 },
+  );
+  const started2 = await runtime2.control({ kind: "start", endpointId: IOS_ENDPOINT, installRunner: false });
+  assert.ok(started2.runtimeToken);
+  await waitRuntimeState(runtime2, "awaiting-developer-trust");
+  await runtime2.control({ kind: "confirm_trust", runtimeToken: started2.runtimeToken });
+  const failedRunWda = await waitRuntimeState(runtime2, "failed");
+  assert.equal(failedRunWda.error?.code, "IOS_RUNTIME_FAILED");
+  assert.match(failedRunWda.error?.message ?? "", /not installed/i);
+  assert.match(failedRunWda.error?.remediation ?? "", /installRunner: true/i);
+  assert.equal((failedRunWda.error?.message ?? "").includes("secret-udid-leak"), false);
+});
+
 
 

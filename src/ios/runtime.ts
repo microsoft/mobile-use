@@ -12,7 +12,10 @@ import { parseIosInstalledApps } from "./apps.js";
 import { iosBundleIdSchema, WdaClient, wdaFailure } from "./wda.js";
 import { AppleUsbBackend, udidSchema, UsbProxy, usbMuxEndpoint, type UsbBackend } from "./usb.js";
 import { NativeUsbBridge } from "./usbmux-bridge.js";
-import { runtimeCommands, runtimeFailure, type OwnedProcess, type RuntimeCommands } from "./runtime-process.js";
+import {
+  classifyRuntimeFailureLog, diagnoseRuntimeFailure, readLogTail, runtimeCommands, runtimeFailure,
+  type OwnedProcess, type RuntimeCommands, type RuntimeFailureStage,
+} from "./runtime-process.js";
 
 export const iosRuntimeActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({
@@ -381,6 +384,7 @@ export class ManagedIosRuntime implements IosRuntime {
     await this.verify(token, signal);
     const binding = this.binding();
     const logs = join(this.config.stateDirectory, "logs");
+    const logPath = join(logs, `app-install-${token}-${randomUUID()}.log`);
     try {
       await this.commands.run(
         this.config.executable,
@@ -388,13 +392,20 @@ export class ManagedIosRuntime implements IosRuntime {
         300000,
         signal,
         true,
-        join(logs, `app-install-${token}-${randomUUID()}.log`),
+        logPath,
         this.nativeEnvironment(),
       );
     } catch (error) {
       const failure = publicError(error);
       if (["CANCELLED", "DEVICE_NOT_FOUND", "TRANSPORT_LOST", "IOS_RUNTIME_NOT_READY", "IOS_RUNTIME_CONFLICT"].includes(failure.code)) {
         throw new MobileUseError(failure.code, failure.message, failure.remediation, false, true);
+      }
+      const classified = classifyRuntimeFailureLog(await readLogTail(logPath), "install", true);
+      if (classified && /signature or provisioning profile/i.test(classified.message)) {
+        throw new MobileUseError("APP_INSTALL_FAILED",
+          "The local .ipa signature or provisioning profile is invalid or expired for this iOS device.",
+          "Re-sign the .ipa with a valid provisioning profile that includes this device UDID (personal Apple ID profiles expire after 7 days) before retrying manually.",
+          false, true);
       }
       throw new MobileUseError("APP_INSTALL_FAILED", "The local .ipa could not be installed on the selected iOS device.",
         "Verify the .ipa is signed for this device and check the local runtime log before retrying manually.", false, true);
@@ -452,15 +463,22 @@ export class ManagedIosRuntime implements IosRuntime {
     this.onLost(this.lostEvent());
   }
 
-  private watch(process: OwnedProcess) {
+  private watch(process: OwnedProcess, stage: RuntimeFailureStage, logPath?: string) {
     const token = this.token;
     void process.exited.then(async () => {
       if (this.retiring || token !== this.token) return;
-      this.fail(runtimeFailure("IOS_RUNTIME_FAILED"));
+      const failure = await diagnoseRuntimeFailure(logPath, stage);
+      if (this.retiring || token !== this.token) return;
+      this.fail(failure);
       // Background failures are recorded/logged; cleanup must wait for installation to settle.
       try { await this.pending; } catch { /* Recorded in runtime status. */ }
       try { await this.cleanup(); }
       catch { processStderr("IOS_RUNTIME_CLEANUP_FAILED"); }
+      if (this.state === "failed" && this.failure?.code === "IOS_RUNTIME_FAILED" &&
+        this.failure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
+        const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, this.failure.actionMayHaveRun);
+        if (classified) this.failure = classified.toJSON();
+      }
     });
   }
 
@@ -586,13 +604,22 @@ export class ManagedIosRuntime implements IosRuntime {
       const logs = join(this.config.stateDirectory, "logs");
       for (const directory of [pairs, images, logs]) await mkdir(directory, { recursive: true, mode: 0o700 });
       const global = ["--udid", this.udid, "--tunnel-info-host", "127.0.0.1", "--tunnel-info-port", String(port)];
+      const tunnelLogPath = join(logs, `tunnel-${this.token}.log`);
       this.tunnel = await this.commands.start(this.config.executable,
-        [...global, "tunnel", "start", "--userspace", "--pair-record-path", pairs], join(logs, `tunnel-${this.token}.log`),
+        [...global, "tunnel", "start", "--userspace", "--pair-record-path", pairs], tunnelLogPath,
         this.nativeEnvironment());
-      this.watch(this.tunnel);
+      this.watch(this.tunnel, "tunnel", tunnelLogPath);
       await this.wait(() => (this.options.tunnelCheck ?? checkTunnel)(port, selected.udid, signal), signal);
-      await this.commands.run(this.config.executable, [...global, "image", "auto", "--basedir", images], 600000, signal, true,
-        join(logs, `image-${this.token}.log`), this.nativeEnvironment());
+      const imageLogPath = join(logs, `image-${this.token}.log`);
+      try {
+        await this.commands.run(this.config.executable, [...global, "image", "auto", "--basedir", images], 600000, signal, true,
+          imageLogPath, this.nativeEnvironment());
+      } catch (error) {
+        if (error instanceof MobileUseError && error.code === "IOS_RUNTIME_FAILED") {
+          throw await diagnoseRuntimeFailure(imageLogPath, "image", error.actionMayHaveRun);
+        }
+        throw error;
+      }
       this.mutated = true;
       checkCancelled(signal);
       this.assertRunning();
@@ -604,9 +631,17 @@ export class ManagedIosRuntime implements IosRuntime {
         await this.assertNoWda(signal);
         const ipaPath = this.config.ipaPath;
         if (!ipaPath) throw runtimeFailure("IOS_RUNTIME_CONFIG_INVALID");
+        const installLogPath = join(logs, `install-${this.token}.log`);
         // Do not abort an in-flight install: its acknowledgement is needed for an honest outcome.
-        await this.commands.run(this.config.executable, [...global, "install", "--path", ipaPath], 300000, undefined, true,
-          join(logs, `install-${this.token}.log`), this.nativeEnvironment());
+        try {
+          await this.commands.run(this.config.executable, [...global, "install", "--path", ipaPath], 300000, undefined, true,
+            installLogPath, this.nativeEnvironment());
+        } catch (error) {
+          if (error instanceof MobileUseError && error.code === "IOS_RUNTIME_FAILED") {
+            throw await diagnoseRuntimeFailure(installLogPath, "install", error.actionMayHaveRun);
+          }
+          throw error;
+        }
         this.installed = true;
       }
       checkCancelled(signal);
@@ -618,18 +653,20 @@ export class ManagedIosRuntime implements IosRuntime {
   private async launch() {
     const signal = this.controller.signal;
     this.state = "starting";
+    let wdaLogPath: string | undefined;
     try {
       checkCancelled(signal);
       this.assertRunning();
       if (!this.udid || !this.proxy) throw runtimeFailure("IOS_RUNTIME_NOT_READY");
       if (!(await this.usb.list(signal)).some((entry) => entry.udid === this.udid)) throw usbFailureForLoss();
       await this.assertNoWda(signal);
+      wdaLogPath = join(this.config.stateDirectory, "logs", `wda-${this.token}.log`);
       this.wda = await this.commands.start(this.config.executable, [
         "--udid", this.udid, "--tunnel-info-host", "127.0.0.1", "--tunnel-info-port", String(this.tunnelPort),
         "runwda", "--bundleid", this.config.bundleId,
         "--testrunnerbundleid", this.config.bundleId, "--xctestconfig", "WebDriverAgentRunner.xctest",
-      ], join(this.config.stateDirectory, "logs", `wda-${this.token}.log`), this.nativeEnvironment());
-      this.watch(this.wda);
+      ], wdaLogPath, this.nativeEnvironment());
+      this.watch(this.wda, "runwda", wdaLogPath);
       const client = new WdaClient(this.proxy.url, 2000);
       await this.wait(async () => {
         const probe = await client.probe(signal);
@@ -637,14 +674,23 @@ export class ManagedIosRuntime implements IosRuntime {
           "A foreign WDA session is active.", "Stop this runtime and use a dedicated Runner; never replace the session.");
       }, signal);
       this.state = "ready";
-    } catch (error) { await this.failedOperation(error); }
+    } catch (error) { await this.failedOperation(error, "runwda", wdaLogPath); }
   }
 
-  private async failedOperation(error: unknown): Promise<never> {
-    this.fail(error);
+  private async failedOperation(error: unknown, stage?: RuntimeFailureStage, logPath?: string): Promise<never> {
+    let resolved: unknown = error;
+    if (stage && logPath && error instanceof MobileUseError && error.code === "IOS_RUNTIME_FAILED") {
+      resolved = await diagnoseRuntimeFailure(logPath, stage, error.actionMayHaveRun);
+    }
+    this.fail(resolved);
     try { await this.cleanup(); }
     catch { throw runtimeFailure("IOS_RUNTIME_CLEANUP_FAILED", this.mutated || this.installed); }
-    const failure = this.failure ?? publicError(error).toJSON();
+    if (stage && logPath && this.state === "failed" && this.failure?.code === "IOS_RUNTIME_FAILED" &&
+      this.failure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
+      const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, this.failure.actionMayHaveRun);
+      if (classified) this.failure = classified.toJSON();
+    }
+    const failure = this.failure ?? publicError(resolved).toJSON();
     throw new MobileUseError(failure.code, failure.message, failure.remediation, failure.retryable,
       failure.actionMayHaveRun || this.mutated || this.installed || this.wda !== undefined);
   }

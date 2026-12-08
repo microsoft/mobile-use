@@ -717,36 +717,76 @@ export class IosMobileUseService implements IosMobileService {
     }, request);
   }
 
-  private async capture(target: IosTargetSession, signal: AbortSignal, includeScreenshot: boolean): Promise<Snapshot> {
-    await this.ensure(target, signal);
-    await target.wda.assertUnlocked(target.sessionId, signal);
+  private async readContext(target: IosTargetSession, signal: AbortSignal) {
+    const [ensureResult, unlockResult, screenResult, appResult] = await Promise.allSettled([
+      this.ensure(target, signal),
+      target.wda.assertUnlocked(target.sessionId, signal),
+      target.wda.screen(target.sessionId, signal),
+      target.wda.activeApp(target.sessionId, signal),
+    ]);
+    if (ensureResult.status === "rejected") throw ensureResult.reason;
+    if (unlockResult.status === "rejected") throw unlockResult.reason;
+    if (screenResult.status === "rejected") throw screenResult.reason;
+    if (appResult.status === "rejected") throw appResult.reason;
+    checkCancelled(signal);
+    return { display: screenResult.value, app: appResult.value };
+  }
+
+  private requiresVisualGuard(action: MobileAction, previous: Snapshot): boolean {
+    if (action.kind === "tap" || action.kind === "double_tap" || action.kind === "long_press") {
+      if ("elementRef" in action.target) return false;
+      const point = action.target;
+      const candidates = previous.nodes.filter((item) => item.element.clickable && containsPoint(item.element.bounds, point));
+      return candidates.length === 0;
+    }
+    if (action.kind === "swipe") {
+      if (action.elementRef) {
+        const index = previous.screen.observation.elements.findIndex((element) => element.ref === action.elementRef);
+        const surface = previous.nodes[index];
+        return Boolean(surface && !surface.name);
+      }
+      const candidates = previous.nodes.filter((node) => node.element.scrollable && containsPoint(node.element.bounds, action.from));
+      if (candidates.length > 1) return false;
+      const surface = candidates[0];
+      return !surface || !surface.name;
+    }
+    return false;
+  }
+
+  private async capture(target: IosTargetSession, signal: AbortSignal, includeScreenshot: boolean, readFocus = true): Promise<Snapshot> {
     const startedAt = new Date(this.now()).toISOString();
     const start = performance.now();
-    const display = await target.wda.screen(target.sessionId, signal);
-    const app = await target.wda.activeApp(target.sessionId, signal);
-    const hierarchyStart = performance.now();
-    const hierarchy = parseIosHierarchy(await target.wda.source(target.sessionId, signal), display.scale, app.bundleId, display);
-    const hierarchyDurationMs = Math.round(performance.now() - hierarchyStart);
-    const focus = hierarchy.nodes.some((node) => node.element.editable)
+    const { display, app } = await this.readContext(target, signal);
+    let hierarchyDurationMs = 0;
+    let screenshotDurationMs: number | null = null;
+    const sourcePromise = (async () => {
+      const hierarchyStart = performance.now();
+      const xml = await target.wda.source(target.sessionId, signal);
+      const parsed = parseIosHierarchy(xml, display.scale, app.bundleId, display);
+      hierarchyDurationMs = Math.round(performance.now() - hierarchyStart);
+      return parsed;
+    })();
+    const screenshotPromise = includeScreenshot ? (async () => {
+      const screenshotStart = performance.now();
+      const raw = await target.wda.screenshot(target.sessionId, signal);
+      const decoded = decodePng(raw);
+      if (decoded.width !== display.width || decoded.height !== display.height) throw wdaFailure("STALE_OBSERVATION");
+      screenshotDurationMs = Math.round(performance.now() - screenshotStart);
+      return raw;
+    })() : Promise.resolve(null);
+    const [sourceResult, screenshotResult] = await Promise.allSettled([sourcePromise, screenshotPromise]);
+    if (sourceResult.status === "rejected") throw sourceResult.reason;
+    if (screenshotResult.status === "rejected") throw screenshotResult.reason;
+    const hierarchy = sourceResult.value;
+    const image = screenshotResult.value;
+    const focus = readFocus && hierarchy.nodes.some((node) => node.element.editable)
       ? await target.wda.focused(target.sessionId, signal) : null;
     const focused = focus ? hierarchy.nodes.filter((node) =>
       node.element.editable && matchesWdaElement(node, focus, display.scale)) : [];
     if (focused.length === 1) {
       for (const node of hierarchy.nodes) if (node.element.editable) node.element.focused = node === focused[0];
     }
-    let image: Buffer | null = null;
-    let screenshotDurationMs: number | null = null;
-    if (includeScreenshot) {
-      const screenshotStart = performance.now();
-      image = await target.wda.screenshot(target.sessionId, signal);
-      const decoded = decodePng(image);
-      if (decoded.width !== display.width || decoded.height !== display.height) throw wdaFailure("STALE_OBSERVATION");
-      screenshotDurationMs = Math.round(performance.now() - screenshotStart);
-    }
-    const afterApp = await target.wda.activeApp(target.sessionId, signal);
-    const afterDisplay = await target.wda.screen(target.sessionId, signal);
-    await target.wda.assertUnlocked(target.sessionId, signal);
-    await this.ensure(target, signal);
+    const { app: afterApp, display: afterDisplay } = await this.readContext(target, signal);
     if (app.bundleId !== afterApp.bundleId || app.pid !== afterApp.pid ||
       JSON.stringify(display) !== JSON.stringify(afterDisplay)) throw wdaFailure("STALE_OBSERVATION");
     const createdAt = this.now();
@@ -845,7 +885,7 @@ export class IosMobileUseService implements IosMobileService {
       return previous.nodes[index];
     };
     const coordinateMode = () => {
-      if (!previous.screen.image || !live.screen.image) throw wdaFailure("CAPTURE_UNAVAILABLE");
+      if (!previous.screen.image) throw wdaFailure("CAPTURE_UNAVAILABLE");
     };
     const verifyStart = (point: { x: number; y: number }, swipe = false) => {
       const metadata = (snapshot: Snapshot) => JSON.stringify(snapshot.nodes.filter((node) =>
@@ -941,13 +981,9 @@ export class IosMobileUseService implements IosMobileService {
   }
 
   private async assertContext(target: IosTargetSession, snapshot: Snapshot, signal: AbortSignal) {
-    await this.ensure(target, signal);
-    await target.wda.assertUnlocked(target.sessionId, signal);
-    const app = await target.wda.activeApp(target.sessionId, signal);
-    const display = await target.wda.screen(target.sessionId, signal);
+    const { app, display } = await this.readContext(target, signal);
     if (app.bundleId !== snapshot.app.bundleId || app.pid !== snapshot.app.pid ||
       JSON.stringify(display) !== JSON.stringify(snapshot.display)) throw wdaFailure("STALE_OBSERVATION");
-    checkCancelled(signal);
   }
 
   act(token: string, observationId: string, input: unknown, request?: AbortSignal): Promise<ActionResult> {
@@ -969,9 +1005,16 @@ export class IosMobileUseService implements IosMobileService {
       }
       const signal = this.signal(target, request);
       const includeScreenshot = previous.screen.observation.screenshot.status !== "skipped";
-      const live = await this.capture(target, signal, includeScreenshot);
-      if (JSON.stringify(previous.display) !== JSON.stringify(live.display) ||
-        previous.app.bundleId !== live.app.bundleId || previous.app.pid !== live.app.pid) throw wdaFailure("STALE_OBSERVATION");
+      let live: Snapshot;
+      if (action.kind === "key" && action.key === "HOME") {
+        live = previous;
+      } else {
+        const needLiveScreenshot = includeScreenshot && this.requiresVisualGuard(action, previous);
+        const needLiveFocus = action.kind === "type_text" || (action.kind === "key" && action.key === "ENTER");
+        live = await this.capture(target, signal, needLiveScreenshot, needLiveFocus);
+        if (JSON.stringify(previous.display) !== JSON.stringify(live.display) ||
+          previous.app.bundleId !== live.app.bundleId || previous.app.pid !== live.app.pid) throw wdaFailure("STALE_OBSERVATION");
+      }
       try {
         await this.dispatch(target, action, previous, live, signal);
       } catch (error) {

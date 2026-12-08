@@ -2,8 +2,11 @@ import { execFile, spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { once } from "node:events";
 import { promisify } from "node:util";
-import { writeFile } from "node:fs/promises";
+import { open, writeFile } from "node:fs/promises";
 import { checkCancelled, isRecord, MobileUseError } from "../errors.js";
+
+export type RuntimeFailureStage = "install" | "runwda" | "image" | "tunnel";
+const runtimeLogTailBytes = 64 * 1024;
 
 export function runtimeFailure(code: "IOS_RUNTIME_FAILED" | "IOS_RUNTIME_NOT_READY" |
   "IOS_RUNTIME_CONFLICT" | "IOS_RUNTIME_CONFIG_INVALID" | "IOS_RUNTIME_CLEANUP_FAILED", uncertain = false) {
@@ -12,6 +15,88 @@ export function runtimeFailure(code: "IOS_RUNTIME_FAILED" | "IOS_RUNTIME_NOT_REA
       ? "Inspect local runtime logs, WDA state and remaining owned processes, then fully restart the MCP server. Never uninstall or terminate foreign processes."
       : "Inspect the local runtime logs and device trust/Developer Mode. Stop this runtime explicitly before restarting; do not replay uncertain installation.",
     false, uncertain);
+}
+
+export function classifyRuntimeFailureLog(
+  logText: string,
+  stage: RuntimeFailureStage,
+  uncertain = false,
+): MobileUseError | null {
+  if (!logText) return null;
+  if (stage === "runwda" && /did not find test app|cannot get test app information|could not find .*xctrunner|no app found/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "The configured WebDriverAgent Runner is not installed on this iOS device.",
+      "Verify MOBILE_USE_IOS_RUNNER_BUNDLE_ID matches the signed Runner, or ask the user to approve starting mobile_ios_runtime with installRunner: true using a signed .ipa.",
+      false,
+      uncertain,
+    );
+  }
+  if (/developer mode.*(?:disabled|not enabled|required|off)|enable developer mode|0xe8008022/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "Developer Mode is not enabled on this iOS device.",
+      "Enable Settings > Privacy & Security > Developer Mode on the iPhone/iPad, restart if prompted, unlock it, and start mobile_ios_runtime again.",
+      false,
+      uncertain,
+    );
+  }
+  if (/0xe8008019|not been explicitly trusted|untrusted developer|profile has not been explicitly trusted/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "The WebDriverAgent Runner Developer App profile is not trusted on this device.",
+      "On the unlocked iPhone/iPad, open Settings > General > VPN & Device Management, trust the Developer App profile, and start mobile_ios_runtime again.",
+      false,
+      uncertain,
+    );
+  }
+  if (/0xe8008015|0xe8008016|0xe8008018|applicationverificationfailed|provisioning profile|code signature|signature is invalid|profile.*expired|certificate.*expired/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "The WebDriverAgent Runner signature or provisioning profile is invalid or expired.",
+      "Personal Apple ID signatures expire after 7 days. Re-sign WebDriverAgentRunner.ipa for this device UDID, start mobile_ios_runtime with installRunner: true (after user approval), and re-trust the Developer App.",
+      false,
+      uncertain,
+    );
+  }
+  if (/timed out while enabling automation mode|device is locked|kAMDPasswordProtectedError|passcode protected|unlock the device/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "The iOS device was locked or did not enable automation mode in time while starting WebDriverAgent.",
+      "Unlock the iPhone/iPad manually, keep it awake on the home screen, stop this runtime if needed, and start mobile_ios_runtime again.",
+      false,
+      uncertain,
+    );
+  }
+  return null;
+}
+
+export async function readLogTail(logPath: string | undefined): Promise<string> {
+  if (!logPath) return "";
+  try {
+    const handle = await open(logPath, "r");
+    try {
+      const { size } = await handle.stat();
+      if (size <= 0) return "";
+      const length = Math.min(size, runtimeLogTailBytes);
+      const buffer = Buffer.alloc(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, Math.max(0, size - length));
+      return buffer.subarray(0, bytesRead).toString("utf8");
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return "";
+  }
+}
+
+export async function diagnoseRuntimeFailure(
+  logPath: string | undefined,
+  stage: RuntimeFailureStage,
+  uncertain = false,
+): Promise<MobileUseError> {
+  return classifyRuntimeFailureLog(await readLogTail(logPath), stage, uncertain)
+    ?? runtimeFailure("IOS_RUNTIME_FAILED", uncertain);
 }
 
 export interface OwnedProcess {
