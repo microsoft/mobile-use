@@ -55296,7 +55296,7 @@ var ManagedIosRuntime = class {
         3e4,
         signal,
         false,
-        join(logs, `apps-list-${token}.log`),
+        join(logs, `apps-list-${token}-${randomUUID4()}.log`),
         this.nativeEnvironment()
       );
     } catch (error62) {
@@ -55327,7 +55327,7 @@ var ManagedIosRuntime = class {
         3e5,
         signal,
         true,
-        join(logs, `app-install-${token}.log`),
+        join(logs, `app-install-${token}-${randomUUID4()}.log`),
         this.nativeEnvironment()
       );
     } catch (error62) {
@@ -55346,7 +55346,8 @@ var ManagedIosRuntime = class {
   }
   async uninstallApp(token, bundleId, signal) {
     await this.verify(token, signal);
-    if (bundleId === this.config.bundleId) {
+    const normalizedBundleId = bundleId.toLowerCase();
+    if (normalizedBundleId === this.config.bundleId.toLowerCase() || normalizedBundleId.endsWith(".xctrunner")) {
       throw new MobileUseError(
         "APP_UNINSTALL_FAILED",
         "Cannot uninstall the active WDA Runner bundle.",
@@ -55360,11 +55361,11 @@ var ManagedIosRuntime = class {
     try {
       await this.commands.run(
         this.config.executable,
-        [...this.globalArgs(binding.udid), "uninstall", "--bundleid", bundleId],
+        [...this.globalArgs(binding.udid), "uninstall", bundleId],
         6e4,
         signal,
         true,
-        join(logs, `app-uninstall-${token}.log`),
+        join(logs, `app-uninstall-${token}-${randomUUID4()}.log`),
         this.nativeEnvironment()
       );
     } catch (error62) {
@@ -56049,6 +56050,7 @@ var externalUnsupported = [
   "app-install",
   "app-uninstall"
 ];
+var externalUnsupportedWithoutRunnerId = [...externalUnsupported, "app-terminate"];
 var invalidatingCodes2 = /* @__PURE__ */ new Set([
   "WDA_UNAVAILABLE",
   "TRANSPORT_LOST",
@@ -56081,11 +56083,12 @@ async function awaitTargetQueue2(queue, signal) {
   checkCancelled(signal);
 }
 var IosMobileUseService = class {
-  constructor(configuredUrl, now = Date.now, runtime, optionalRuntime = false) {
+  constructor(configuredUrl, now = Date.now, runtime, optionalRuntime = false, configuredRunnerBundleId) {
     this.configuredUrl = configuredUrl;
     this.now = now;
     this.runtime = runtime;
     this.optionalRuntime = optionalRuntime;
+    this.configuredRunnerBundleId = configuredRunnerBundleId && iosBundleIdSchema.safeParse(configuredRunnerBundleId).success ? configuredRunnerBundleId : void 0;
     if (runtime) {
       runtime.onLost = (event) => this.handleRuntimeLost(event);
       this.iosRuntime = (action, signal) => this.controlRuntime(action, signal);
@@ -56107,6 +56110,7 @@ var IosMobileUseService = class {
   lifetime = new AbortController();
   closing;
   iosRuntime;
+  configuredRunnerBundleId;
   get prefersExternalSetup() {
     return this.configuredUrl !== void 0 && (!this.runtime || this.optionalRuntime && this.readyRuntimeBindings().length === 0);
   }
@@ -56627,12 +56631,12 @@ var IosMobileUseService = class {
             enter: true,
             wake: true,
             appLaunch: true,
-            appTerminate: true,
+            appTerminate: Boolean(binding || this.configuredRunnerBundleId),
             appList: Boolean(binding),
             appInstall: Boolean(binding),
             appUninstall: Boolean(binding),
             screenshot: true,
-            unsupported: binding ? managedUnsupported : externalUnsupported
+            unsupported: binding ? managedUnsupported : this.configuredRunnerBundleId ? externalUnsupported : externalUnsupportedWithoutRunnerId
           }
         };
       } catch (error62) {
@@ -56967,15 +56971,27 @@ var IosMobileUseService = class {
       }
     }, request);
   }
-  protectedBundleIds(target) {
-    const protectedIds = /* @__PURE__ */ new Set(["com.apple.springboard", target.probe.runnerBundleId]);
-    if (this.runtime && target.runtimeToken) {
+  resolveProtectedBundleIds(target) {
+    const protectedIds = /* @__PURE__ */ new Set(["com.apple.springboard", target.probe.runnerBundleId.toLowerCase()]);
+    if (target.runtimeToken) {
+      if (!this.runtime) return null;
+      let runnerBundleId;
       try {
-        protectedIds.add(this.runtime.status({ runtimeToken: target.runtimeToken }).runnerBundleId);
+        runnerBundleId = this.runtime.status({ runtimeToken: target.runtimeToken }).runnerBundleId;
       } catch {
+        return null;
       }
+      if (!runnerBundleId) return null;
+      protectedIds.add(runnerBundleId.toLowerCase());
+      return protectedIds;
     }
+    if (!this.configuredRunnerBundleId) return null;
+    protectedIds.add(this.configuredRunnerBundleId.toLowerCase());
     return protectedIds;
+  }
+  isProtectedBundleId(protectedIds, packageName) {
+    const normalized = packageName.toLowerCase();
+    return protectedIds.has(normalized) || normalized.endsWith(".xctrunner");
   }
   wake(token, request) {
     return this.serializeTarget(token, async (target) => {
@@ -56987,6 +57003,7 @@ var IosMobileUseService = class {
         await this.ensure(target, signal);
         return { status: "awake-and-unlocked", keyguardDismissed: false };
       }
+      let unlockFailed = false;
       try {
         await target.wda.unlock(target.sessionId, signal);
       } catch (error62) {
@@ -56994,13 +57011,7 @@ var IosMobileUseService = class {
         if (invalidatingCodes2.has(failure2.code) || failure2.code === "CANCELLED") {
           throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
         }
-        throw new MobileUseError(
-          "WAKE_FAILED",
-          "The iOS device could not be unlocked through WDA.",
-          "Unlock the iPhone manually before observation or input. Never enter passcodes through automation.",
-          false,
-          true
-        );
+        unlockFailed = true;
       }
       try {
         const stillLocked = await target.wda.isLocked(target.sessionId, signal);
@@ -57014,9 +57025,27 @@ var IosMobileUseService = class {
             true
           );
         }
+        if (unlockFailed) {
+          throw new MobileUseError(
+            "WAKE_FAILED",
+            "The iOS device could not be unlocked through WDA.",
+            "Unlock the iPhone manually before observation or input. Never enter passcodes through automation.",
+            false,
+            true
+          );
+        }
         return { status: "awake-and-unlocked", keyguardDismissed: true };
       } catch (error62) {
         const failure2 = publicError(error62);
+        if (unlockFailed && failure2.code !== "MANUAL_UNLOCK_REQUIRED" && !invalidatingCodes2.has(failure2.code) && failure2.code !== "CANCELLED") {
+          throw new MobileUseError(
+            "WAKE_FAILED",
+            "The iOS device could not be unlocked through WDA.",
+            "Unlock the iPhone manually before observation or input. Never enter passcodes through automation.",
+            false,
+            true
+          );
+        }
         throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
       }
     }, request);
@@ -57034,8 +57063,18 @@ var IosMobileUseService = class {
   terminateApp(token, packageName, request) {
     return this.serializeTarget(token, async (target) => {
       if (!iosBundleIdSchema.safeParse(packageName).success) throw wdaFailure("INVALID_INPUT");
+      const protectedIds = this.resolveProtectedBundleIds(target);
+      if (!protectedIds) {
+        throw new MobileUseError(
+          "UNSUPPORTED_OPERATION",
+          "App termination requires a verified active WDA Runner Bundle ID so the Runner cannot be terminated.",
+          "Configure MOBILE_USE_IOS_RUNNER_BUNDLE_ID with the installed external WDA Runner Bundle ID, or use the managed USB iOS runtime.",
+          false,
+          false
+        );
+      }
       target.snapshot = void 0;
-      if (this.protectedBundleIds(target).has(packageName)) {
+      if (this.isProtectedBundleId(protectedIds, packageName)) {
         throw new MobileUseError(
           "APP_TERMINATE_FAILED",
           "Cannot terminate the active WDA Runner or system shell.",
@@ -57088,8 +57127,18 @@ var IosMobileUseService = class {
     return this.serializeTarget(token, async (target) => {
       if (!this.runtime || !target.runtimeToken) throw wdaFailure("UNSUPPORTED_OPERATION");
       if (!iosBundleIdSchema.safeParse(packageName).success) throw wdaFailure("INVALID_INPUT");
+      const protectedIds = this.resolveProtectedBundleIds(target);
+      if (!protectedIds) {
+        throw new MobileUseError(
+          "APP_UNINSTALL_FAILED",
+          "Cannot verify the active WDA Runner Bundle ID.",
+          "Inspect the managed iOS runtime status before uninstalling apps.",
+          false,
+          false
+        );
+      }
       target.snapshot = void 0;
-      if (this.protectedBundleIds(target).has(packageName)) {
+      if (this.isProtectedBundleId(protectedIds, packageName)) {
         throw new MobileUseError(
           "APP_UNINSTALL_FAILED",
           "Cannot uninstall the active WDA Runner or system shell.",
@@ -58060,7 +58109,9 @@ function createMobileService(environment = process.env, options = {}) {
   const androidService = new MobileUseService(new AdbClient(environment));
   const rawIosMode = environment.MOBILE_USE_IOS_RUNTIME;
   const iosMode = rawIosMode ?? "managed";
-  const iosService = iosMode === "external" ? new IosMobileUseService(environment.MOBILE_USE_WDA_URL) : new IosMobileUseService(
+  const rawRunnerBundleId = environment.MOBILE_USE_IOS_RUNNER_BUNDLE_ID;
+  const configuredRunnerBundleId = rawRunnerBundleId && iosBundleIdSchema.safeParse(rawRunnerBundleId).success ? rawRunnerBundleId : void 0;
+  const iosService = iosMode === "external" ? new IosMobileUseService(environment.MOBILE_USE_WDA_URL, Date.now, void 0, false, configuredRunnerBundleId) : new IosMobileUseService(
     environment.MOBILE_USE_WDA_URL,
     Date.now,
     new ManagedIosRuntimePool(
@@ -58070,7 +58121,8 @@ function createMobileService(environment = process.env, options = {}) {
       },
       options.iosUsb
     ),
-    rawIosMode === void 0
+    rawIosMode === void 0,
+    configuredRunnerBundleId
   );
   return new MultiPlatformMobileService(androidService, iosService, {
     hasExplicitIosConfig: Boolean(
@@ -58370,7 +58422,7 @@ var multiPlatformToolPrompts = {
     description: joinPrompt([
       "Manage apps on the selected targetToken without screenshots or observationId; mutations invalidate that target's prior observations.",
       "Android supports list, foreground, launch, terminate (requires specific or scoped session consent), install (local .apk, one-action explicit approval), and uninstall (deletes current-user app data, one-action explicit approval) using Android packageName.",
-      "iOS supports foreground, launch, and terminate (via WDA, protecting the active WDA Runner and SpringBoard) using exact iOS Bundle ID in packageName, plus managed-USB list, install (local signed .ipa, one-action explicit approval), and uninstall (one-action explicit approval, protecting the active Runner); list/install/uninstall fail with UNSUPPORTED_OPERATION on external-WDA-only targets. Never retry uncertain mutations."
+      "iOS supports foreground, launch, and terminate (via WDA, protecting the active WDA Runner and SpringBoard; external-WDA targets require MOBILE_USE_IOS_RUNNER_BUNDLE_ID for terminate so the Runner identity can be verified) using exact iOS Bundle ID in packageName, plus managed-USB list, install (local signed .ipa, one-action explicit approval), and uninstall (one-action explicit approval, protecting the active Runner); list/install/uninstall fail with UNSUPPORTED_OPERATION on external-WDA-only targets. Never retry uncertain mutations."
     ])
   }
 };

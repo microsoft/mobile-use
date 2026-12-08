@@ -11,9 +11,9 @@ import { readWdaUrl, WdaClient } from "../src/ios/wda.js";
 import { chunk, png } from "./helpers.js";
 import { createIosFixture } from "./ios-fixture.js";
 
-async function fixture(t: TestContext, now?: () => number) {
+async function fixture(t: TestContext, now?: () => number, configuredRunnerBundleId?: string) {
   const http = await createIosFixture();
-  const service = new IosMobileUseService(http.url, now);
+  const service = new IosMobileUseService(http.url, now, undefined, false, configuredRunnerBundleId);
   t.after(async () => { await service.stop(); await http.close(); });
   return { ...http, service };
 }
@@ -397,15 +397,41 @@ test("wake checks lock state, dismisses unsecured lock screen, and reports prote
   await assert.rejects(f.service.wake(token), (error: unknown) =>
     error instanceof MobileUseError && error.code === "MANUAL_UNLOCK_REQUIRED" && error.actionMayHaveRun);
 
+  // On passcode-protected devices, WDA /wda/unlock returns an error while leaving the screen locked.
+  f.state.locked = true;
   f.state.unlockLeavesLocked = false;
   f.state.failUnlock = true;
+  f.state.unlockErrorClearsLock = false;
+  await assert.rejects(f.service.wake(token), (error: unknown) =>
+    error instanceof MobileUseError && error.code === "MANUAL_UNLOCK_REQUIRED" && error.actionMayHaveRun);
+
+  // If /wda/unlock fails but lock recheck shows unlocked, report WAKE_FAILED rather than false success.
+  f.state.locked = true;
+  f.state.failUnlock = true;
+  f.state.unlockErrorClearsLock = true;
   await assert.rejects(f.service.wake(token), (error: unknown) =>
     error instanceof MobileUseError && error.code === "WAKE_FAILED" && error.actionMayHaveRun);
 });
 
-test("App terminate verifies foreground transition, protects Runner/SpringBoard, and invalidates observations", async (t) => {
-  const f = await fixture(t);
-  const token = await select(f);
+test("App terminate requires verified Runner Bundle ID on external targets, protects Runner/SpringBoard, and invalidates observations", async (t) => {
+  const unverified = await fixture(t);
+  const [unverifiedDevice] = await unverified.service.listDevices();
+  assert.ok(unverifiedDevice);
+  const unverifiedSelected = await unverified.service.selectDevice(unverifiedDevice.endpointId);
+  assert.equal(unverifiedSelected.capabilities.appTerminate, false);
+  assert.ok(unverifiedSelected.capabilities.unsupported.includes("app-terminate"));
+  const unverifiedCalls = unverified.calls.length;
+  await assert.rejects(unverified.service.terminateApp(unverifiedSelected.targetToken, "example.target-app"), (error: unknown) =>
+    error instanceof MobileUseError && error.code === "UNSUPPORTED_OPERATION" && !error.actionMayHaveRun);
+  assert.equal(unverified.calls.length, unverifiedCalls);
+
+  const f = await fixture(t, undefined, "com.example.custom.wda.xctrunner");
+  const [device] = await f.service.listDevices();
+  assert.ok(device);
+  const selected = await f.service.selectDevice(device.endpointId);
+  assert.equal(selected.capabilities.appTerminate, true);
+  assert.equal(selected.capabilities.unsupported.includes("app-terminate"), false);
+  const token = selected.targetToken;
   await f.service.launchApp(token, "example.target-app");
   const screen = await f.service.observe(token, undefined, false);
   assert.deepEqual(await f.service.terminateApp(token, "example.target-app"), {
@@ -416,7 +442,13 @@ test("App terminate verifies foreground transition, protects Runner/SpringBoard,
     (error: unknown) => error instanceof MobileUseError && error.code === "STALE_OBSERVATION");
 
   const callsBeforeProtected = f.calls.length;
-  for (const protectedId of ["example.runner", "com.apple.springboard"]) {
+  for (const protectedId of [
+    "example.runner",
+    "com.example.custom.wda.xctrunner",
+    "COM.EXAMPLE.CUSTOM.WDA.XCTRUNNER",
+    "com.other.any.xctrunner",
+    "com.apple.springboard",
+  ]) {
     await assert.rejects(f.service.terminateApp(token, protectedId), (error: unknown) =>
       error instanceof MobileUseError && error.code === "APP_TERMINATE_FAILED" && !error.actionMayHaveRun);
   }

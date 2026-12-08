@@ -57,7 +57,7 @@ export interface IosSelectedTarget {
     enter: true;
     wake: true;
     appLaunch: true;
-    appTerminate: true;
+    appTerminate: boolean;
     appList: boolean;
     appInstall: boolean;
     appUninstall: boolean;

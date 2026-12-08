@@ -70,6 +70,7 @@ interface Snapshot {
 const managedUnsupported = ["adb", "BACK", "helper-prepare", "recording"] as const;
 const externalUnsupported = ["adb", "BACK", "helper-prepare", "recording",
   "app-list", "app-install", "app-uninstall"] as const;
+const externalUnsupportedWithoutRunnerId = [...externalUnsupported, "app-terminate"] as const;
 const invalidatingCodes = new Set(["WDA_UNAVAILABLE", "TRANSPORT_LOST", "WDA_RESPONSE_INVALID", "DEVICE_UNSUPPORTED",
   "IOS_USB_UNAVAILABLE", "IOS_RUNTIME_FAILED", "IOS_RUNTIME_NOT_READY"]);
 
@@ -110,12 +111,18 @@ export class IosMobileUseService implements IosMobileService {
   private closing: Promise<void> | undefined;
   readonly iosRuntime?: (action: IosRuntimeAction, signal?: AbortSignal) => Promise<IosRuntimeStatus>;
 
+  private readonly configuredRunnerBundleId: string | undefined;
+
   constructor(
     private readonly configuredUrl: string | undefined,
     private readonly now: () => number = Date.now,
     private readonly runtime?: IosRuntime,
     private readonly optionalRuntime = false,
+    configuredRunnerBundleId?: string,
   ) {
+    this.configuredRunnerBundleId = configuredRunnerBundleId && iosBundleIdSchema.safeParse(configuredRunnerBundleId).success
+      ? configuredRunnerBundleId
+      : undefined;
     if (runtime) {
       runtime.onLost = (event) => this.handleRuntimeLost(event);
       this.iosRuntime = (action, signal) => this.controlRuntime(action, signal);
@@ -677,12 +684,16 @@ export class IosMobileUseService implements IosMobileService {
             enter: true,
             wake: true,
             appLaunch: true,
-            appTerminate: true,
+            appTerminate: Boolean(binding || this.configuredRunnerBundleId),
             appList: Boolean(binding),
             appInstall: Boolean(binding),
             appUninstall: Boolean(binding),
             screenshot: true,
-            unsupported: binding ? managedUnsupported : externalUnsupported,
+            unsupported: binding
+              ? managedUnsupported
+              : this.configuredRunnerBundleId
+                ? externalUnsupported
+                : externalUnsupportedWithoutRunnerId,
           },
         };
       } catch (error) {
@@ -1006,14 +1017,28 @@ export class IosMobileUseService implements IosMobileService {
     }, request);
   }
 
-  private protectedBundleIds(target: IosTargetSession): Set<string> {
-    const protectedIds = new Set<string>(["com.apple.springboard", target.probe.runnerBundleId]);
-    if (this.runtime && target.runtimeToken) {
+  private resolveProtectedBundleIds(target: IosTargetSession): Set<string> | null {
+    const protectedIds = new Set<string>(["com.apple.springboard", target.probe.runnerBundleId.toLowerCase()]);
+    if (target.runtimeToken) {
+      if (!this.runtime) return null;
+      let runnerBundleId: string;
       try {
-        protectedIds.add(this.runtime.status({ runtimeToken: target.runtimeToken }).runnerBundleId);
-      } catch { /* Fall back to probed Runner bundle ID. */ }
+        runnerBundleId = this.runtime.status({ runtimeToken: target.runtimeToken }).runnerBundleId;
+      } catch {
+        return null;
+      }
+      if (!runnerBundleId) return null;
+      protectedIds.add(runnerBundleId.toLowerCase());
+      return protectedIds;
     }
+    if (!this.configuredRunnerBundleId) return null;
+    protectedIds.add(this.configuredRunnerBundleId.toLowerCase());
     return protectedIds;
+  }
+
+  private isProtectedBundleId(protectedIds: ReadonlySet<string>, packageName: string): boolean {
+    const normalized = packageName.toLowerCase();
+    return protectedIds.has(normalized) || normalized.endsWith(".xctrunner");
   }
 
   wake(token: string, request?: AbortSignal): Promise<WakeResult> {
@@ -1026,6 +1051,7 @@ export class IosMobileUseService implements IosMobileService {
         await this.ensure(target, signal);
         return { status: "awake-and-unlocked", keyguardDismissed: false };
       }
+      let unlockFailed = false;
       try {
         await target.wda.unlock(target.sessionId, signal);
       } catch (error) {
@@ -1033,8 +1059,7 @@ export class IosMobileUseService implements IosMobileService {
         if (invalidatingCodes.has(failure.code) || failure.code === "CANCELLED") {
           throw new MobileUseError(failure.code, failure.message, failure.remediation, false, true);
         }
-        throw new MobileUseError("WAKE_FAILED", "The iOS device could not be unlocked through WDA.",
-          "Unlock the iPhone manually before observation or input. Never enter passcodes through automation.", false, true);
+        unlockFailed = true;
       }
       try {
         const stillLocked = await target.wda.isLocked(target.sessionId, signal);
@@ -1043,9 +1068,18 @@ export class IosMobileUseService implements IosMobileService {
           throw new MobileUseError("MANUAL_UNLOCK_REQUIRED", "Unlock the iPhone manually before observation or input.",
             "Never send credentials or authentication screens to Copilot.", false, true);
         }
+        if (unlockFailed) {
+          throw new MobileUseError("WAKE_FAILED", "The iOS device could not be unlocked through WDA.",
+            "Unlock the iPhone manually before observation or input. Never enter passcodes through automation.", false, true);
+        }
         return { status: "awake-and-unlocked", keyguardDismissed: true };
       } catch (error) {
         const failure = publicError(error);
+        if (unlockFailed && failure.code !== "MANUAL_UNLOCK_REQUIRED" &&
+          !invalidatingCodes.has(failure.code) && failure.code !== "CANCELLED") {
+          throw new MobileUseError("WAKE_FAILED", "The iOS device could not be unlocked through WDA.",
+            "Unlock the iPhone manually before observation or input. Never enter passcodes through automation.", false, true);
+        }
         throw new MobileUseError(failure.code, failure.message, failure.remediation, false, true);
       }
     }, request);
@@ -1065,8 +1099,18 @@ export class IosMobileUseService implements IosMobileService {
   terminateApp(token: string, packageName: string, request?: AbortSignal): Promise<IosAppOperationResult> {
     return this.serializeTarget(token, async (target) => {
       if (!iosBundleIdSchema.safeParse(packageName).success) throw wdaFailure("INVALID_INPUT");
+      const protectedIds = this.resolveProtectedBundleIds(target);
+      if (!protectedIds) {
+        throw new MobileUseError(
+          "UNSUPPORTED_OPERATION",
+          "App termination requires a verified active WDA Runner Bundle ID so the Runner cannot be terminated.",
+          "Configure MOBILE_USE_IOS_RUNNER_BUNDLE_ID with the installed external WDA Runner Bundle ID, or use the managed USB iOS runtime.",
+          false,
+          false,
+        );
+      }
       target.snapshot = undefined;
-      if (this.protectedBundleIds(target).has(packageName)) {
+      if (this.isProtectedBundleId(protectedIds, packageName)) {
         throw new MobileUseError("APP_TERMINATE_FAILED", "Cannot terminate the active WDA Runner or system shell.",
           "Choose a target business app Bundle ID.", false, false);
       }
@@ -1116,8 +1160,13 @@ export class IosMobileUseService implements IosMobileService {
     return this.serializeTarget(token, async (target) => {
       if (!this.runtime || !target.runtimeToken) throw wdaFailure("UNSUPPORTED_OPERATION");
       if (!iosBundleIdSchema.safeParse(packageName).success) throw wdaFailure("INVALID_INPUT");
+      const protectedIds = this.resolveProtectedBundleIds(target);
+      if (!protectedIds) {
+        throw new MobileUseError("APP_UNINSTALL_FAILED", "Cannot verify the active WDA Runner Bundle ID.",
+          "Inspect the managed iOS runtime status before uninstalling apps.", false, false);
+      }
       target.snapshot = undefined;
-      if (this.protectedBundleIds(target).has(packageName)) {
+      if (this.isProtectedBundleId(protectedIds, packageName)) {
         throw new MobileUseError("APP_UNINSTALL_FAILED", "Cannot uninstall the active WDA Runner or system shell.",
           "Choose a user-installed business app Bundle ID.", false, false);
       }

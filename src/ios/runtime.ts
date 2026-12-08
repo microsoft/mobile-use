@@ -361,7 +361,7 @@ export class ManagedIosRuntime implements IosRuntime {
         30000,
         signal,
         false,
-        join(logs, `apps-list-${token}.log`),
+        join(logs, `apps-list-${token}-${randomUUID()}.log`),
         this.nativeEnvironment(),
       );
     } catch (error) {
@@ -388,7 +388,7 @@ export class ManagedIosRuntime implements IosRuntime {
         300000,
         signal,
         true,
-        join(logs, `app-install-${token}.log`),
+        join(logs, `app-install-${token}-${randomUUID()}.log`),
         this.nativeEnvironment(),
       );
     } catch (error) {
@@ -403,7 +403,8 @@ export class ManagedIosRuntime implements IosRuntime {
 
   async uninstallApp(token: string, bundleId: string, signal?: AbortSignal): Promise<void> {
     await this.verify(token, signal);
-    if (bundleId === this.config.bundleId) {
+    const normalizedBundleId = bundleId.toLowerCase();
+    if (normalizedBundleId === this.config.bundleId.toLowerCase() || normalizedBundleId.endsWith(".xctrunner")) {
       throw new MobileUseError("APP_UNINSTALL_FAILED", "Cannot uninstall the active WDA Runner bundle.",
         "Choose a user-installed business app Bundle ID. Managed runtime retains its WDA Runner.", false, false);
     }
@@ -412,11 +413,11 @@ export class ManagedIosRuntime implements IosRuntime {
     try {
       await this.commands.run(
         this.config.executable,
-        [...this.globalArgs(binding.udid), "uninstall", "--bundleid", bundleId],
+        [...this.globalArgs(binding.udid), "uninstall", bundleId],
         60000,
         signal,
         true,
-        join(logs, `app-uninstall-${token}.log`),
+        join(logs, `app-uninstall-${token}-${randomUUID()}.log`),
         this.nativeEnvironment(),
       );
     } catch (error) {

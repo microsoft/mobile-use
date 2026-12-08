@@ -8,7 +8,7 @@ export async function createIosFixture() {
     sessionId: null as string | null, sequence: 0,
     uuid: "11111111-1111-4111-8111-111111111111", simulator: false, iosVersion: "17.5",
     app: "example.demo", pid: 100, build: "fixture-boot", locked: false,
-    unlockLeavesLocked: false, failUnlock: false,
+    unlockLeavesLocked: false, failUnlock: false, unlockErrorClearsLock: false,
     terminateLeavesActive: false, failTerminate: false,
     shade: 8, scale: 2, rotation: 0, rotationX: 0, rotationY: 0,
     buttonEnabled: true, buttonLabel: "Tap", buttonX: 5,
@@ -108,7 +108,11 @@ export async function createIosFixture() {
       if (command === "/wda/locked") reply(state.locked);
       else if (command === "/wda/unlock") {
         await state.actionHook?.();
-        if (state.failUnlock) { reply({ error: "unknown error", message: "private-error" }, 500); return; }
+        if (state.failUnlock) {
+          if (state.unlockErrorClearsLock) state.locked = false;
+          reply({ error: "unknown error", message: "private-error" }, 500);
+          return;
+        }
         if (!state.unlockLeavesLocked) state.locked = false;
         reply(null);
       } else if (command === "/wda/activeAppInfo") reply({ bundleId: state.app, pid: state.pid, name: "private-device-name" });

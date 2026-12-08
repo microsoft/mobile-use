@@ -84,13 +84,16 @@ missing Android ADB never blocks ready iOS endpoints and vice versa):
   guarantee insertion at the end of existing text. Control characters and line
   breaks are rejected; never clear or submit fields automatically.
 - **App management**: `mobile_app_management` supports `foreground`, `launch`,
-  and `terminate` on both managed USB and external WDA targets (using the exact
-  iOS **Bundle ID** in `packageName`; terminating the active WDA Runner or
-  SpringBoard is blocked). On managed USB targets, `list`, `install` (local
-  signed `.ipa`, one-action explicit approval), and `uninstall` (one-action
-  explicit approval, protecting the active WDA Runner) are also supported via
-  the runtime's USB-isolated `go-ios` channel; external-WDA-only targets return
-  `UNSUPPORTED_OPERATION` for `list`, `install`, and `uninstall`.
+  and `terminate` on managed USB targets and on external WDA targets that have
+  `MOBILE_USE_IOS_RUNNER_BUNDLE_ID` configured (using the exact iOS **Bundle
+  ID** in `packageName`; terminating the active WDA Runner, `.xctrunner`
+  bundles, or SpringBoard is blocked, and external WDA targets without a
+  configured Runner Bundle ID reject `terminate` with `UNSUPPORTED_OPERATION`).
+  On managed USB targets, `list`, `install` (local signed `.ipa`, one-action
+  explicit approval), and `uninstall` (one-action explicit approval, protecting
+  the active WDA Runner) are also supported via the runtime's USB-isolated
+  `go-ios` channel; external-WDA-only targets return `UNSUPPORTED_OPERATION` for
+  `list`, `install`, and `uninstall`.
 - **Android-only tools**: `mobile_screen_recording` and
   `mobile_start_adb_server` are Android-only; never capture passcode screens,
   start WDA MJPEG streams as a recording substitute, or fail over from an iOS

@@ -139,8 +139,8 @@ for (const mode of ["legacy", "auto"] as const) {
     const terminate = await client.callTool({ name: "mobile_app_management", arguments: {
       targetToken, action: { kind: "terminate", packageName: "example.target-app" },
     } });
-    assert.equal(terminate.isError, undefined);
-    assert.equal(payload(terminate).status, "terminated");
+    assert.equal(terminate.isError, true);
+    assert.equal((payload(terminate).error as { code?: string })?.code, "UNSUPPORTED_OPERATION");
     const externalList = await client.callTool({ name: "mobile_app_management", arguments: {
       targetToken, action: { kind: "list" },
     } });

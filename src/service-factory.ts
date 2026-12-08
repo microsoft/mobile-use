@@ -4,6 +4,7 @@ import { IosMobileUseService } from "./ios/device-session.js";
 import { ManagedIosRuntimePool, readRuntimeConfig } from "./ios/runtime.js";
 import { runtimeFailure } from "./ios/runtime-process.js";
 import type { UsbBackend } from "./ios/usb.js";
+import { iosBundleIdSchema } from "./ios/wda.js";
 import type { MultiPlatformService } from "./mobile-service.js";
 import { MultiPlatformMobileService } from "./multi-platform-service.js";
 
@@ -18,8 +19,12 @@ export function createMobileService(
   const androidService = new MobileUseService(new AdbClient(environment));
   const rawIosMode = environment.MOBILE_USE_IOS_RUNTIME;
   const iosMode = rawIosMode ?? "managed";
+  const rawRunnerBundleId = environment.MOBILE_USE_IOS_RUNNER_BUNDLE_ID;
+  const configuredRunnerBundleId = rawRunnerBundleId && iosBundleIdSchema.safeParse(rawRunnerBundleId).success
+    ? rawRunnerBundleId
+    : undefined;
   const iosService = iosMode === "external"
-    ? new IosMobileUseService(environment.MOBILE_USE_WDA_URL)
+    ? new IosMobileUseService(environment.MOBILE_USE_WDA_URL, Date.now, undefined, false, configuredRunnerBundleId)
     : new IosMobileUseService(
       environment.MOBILE_USE_WDA_URL,
       Date.now,
@@ -31,6 +36,7 @@ export function createMobileService(
         options.iosUsb,
       ),
       rawIosMode === undefined,
+      configuredRunnerBundleId,
     );
 
   return new MultiPlatformMobileService(androidService, iosService, {
