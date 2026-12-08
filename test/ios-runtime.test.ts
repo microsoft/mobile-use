@@ -1822,6 +1822,7 @@ test("runtime failure log classification returns actionable sanitized guidance w
   assert.match(failedInstall.error?.remediation ?? "", /7 days/i);
   assert.equal((failedInstall.error?.message ?? "").includes("secret-apple-id"), false);
   assert.equal((failedInstall.error?.remediation ?? "").includes("secret-apple-id"), false);
+  await runtime1.close();
 
   // 2. runwda failure classifies missing Runner without leaking raw bundle/secret.
   failRunWdaLog = "Did not find test app for example.runner.xctrunner secret-udid-leak";

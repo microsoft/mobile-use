@@ -756,7 +756,8 @@ test("act skips unused pre-action screenshots, focus and source while preserving
   const f = await fixture(t);
   const token = await select(f);
 
-  // 1. elementRef tap skips pre-action /screenshot and /element/active, capturing only post-action screenshot.
+  // 1. elementRef tap without resolved focus skips pre-action /screenshot and /element/active, capturing only post-action screenshot.
+  f.state.activeElementReply = () => ({ value: { error: "no such element", message: "none" }, status: 404 });
   let screen = await f.service.observe(token);
   let start = f.calls.length;
   let result = await f.service.act(token, screen.observation.observationId, {
@@ -768,6 +769,20 @@ test("act skips unused pre-action screenshots, focus and source while preserving
   assert.equal(calls.slice(0, dispatchIdx).some((call) => call.path.endsWith("/screenshot")), false);
   assert.equal(calls.slice(0, dispatchIdx).some((call) => call.path.endsWith("/element/active")), false);
   assert.equal(calls.slice(dispatchIdx + 1).filter((call) => call.path.endsWith("/screenshot")).length, 1);
+
+  // 1b. Editor tap when observation has resolved focus retains /element/active so focused booleans match nodeSignature().
+  f.state.activeElementReply = undefined;
+  screen = await f.service.observe(token);
+  start = f.calls.length;
+  result = await f.service.act(token, screen.observation.observationId, {
+    kind: "tap", target: { elementRef: ref(screen, "editor") },
+  });
+  calls = f.calls.slice(start);
+  dispatchIdx = calls.findIndex((call) => call.method === "POST" && call.path.endsWith("/actions"));
+  assert.ok(dispatchIdx > 0);
+  assert.equal(result.dispatchStatus, "dispatched");
+  assert.equal(calls.slice(0, dispatchIdx).some((call) => call.path.endsWith("/screenshot")), false);
+  assert.equal(calls.slice(0, dispatchIdx).some((call) => call.path.endsWith("/element/active")), true);
 
   // 2. HOME skips pre-action /source, /screenshot and /element/active, while still verifying owned session + context.
   start = f.calls.length;
@@ -801,5 +816,25 @@ test("act skips unused pre-action screenshots, focus and source while preserving
   assert.equal(calls.slice(0, dispatchIdx).filter((call) => call.path.endsWith("/screenshot")).length, 1);
   assert.equal(calls.slice(dispatchIdx + 1).filter((call) => call.path.endsWith("/screenshot")).length, 1);
   assert.equal(result.dispatchStatus, "dispatched");
+});
+
+test("assertContext finishes qualification before sampling app/display", async (t) => {
+  const f = await fixture(t);
+  const token = await select(f);
+  const screen = await f.service.observe(token, undefined, false);
+  let statusCalls = 0;
+  f.state.statusHook = async () => {
+    statusCalls++;
+    if (statusCalls === 3) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      f.state.app = "example.other";
+      f.state.pid++;
+    }
+  };
+  await assert.rejects(f.service.act(token, screen.observation.observationId, {
+    kind: "tap", target: { elementRef: ref(screen, "button") },
+  }), (error: unknown) => error instanceof MobileUseError &&
+    error.code === "STALE_OBSERVATION" && !error.actionMayHaveRun);
+  assert.equal(mutations(f).length, 0);
 });
 

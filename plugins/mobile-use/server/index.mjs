@@ -56790,14 +56790,16 @@ var IosMobileUseService = class {
     }, request);
   }
   async readContext(target, signal) {
-    const [ensureResult, unlockResult, screenResult, appResult] = await Promise.allSettled([
+    const [ensureResult, unlockResult] = await Promise.allSettled([
       this.ensure(target, signal),
-      target.wda.assertUnlocked(target.sessionId, signal),
-      target.wda.screen(target.sessionId, signal),
-      target.wda.activeApp(target.sessionId, signal)
+      target.wda.assertUnlocked(target.sessionId, signal)
     ]);
     if (ensureResult.status === "rejected") throw ensureResult.reason;
     if (unlockResult.status === "rejected") throw unlockResult.reason;
+    const [screenResult, appResult] = await Promise.allSettled([
+      target.wda.screen(target.sessionId, signal),
+      target.wda.activeApp(target.sessionId, signal)
+    ]);
     if (screenResult.status === "rejected") throw screenResult.reason;
     if (appResult.status === "rejected") throw appResult.reason;
     checkCancelled(signal);
@@ -57091,7 +57093,7 @@ var IosMobileUseService = class {
         live = previous;
       } else {
         const needLiveScreenshot = includeScreenshot && this.requiresVisualGuard(action, previous);
-        const needLiveFocus = action.kind === "type_text" || action.kind === "key" && action.key === "ENTER";
+        const needLiveFocus = previous.focus !== null || action.kind === "type_text" || action.kind === "key" && action.key === "ENTER";
         live = await this.capture(target, signal, needLiveScreenshot, needLiveFocus);
         if (JSON.stringify(previous.display) !== JSON.stringify(live.display) || previous.app.bundleId !== live.app.bundleId || previous.app.pid !== live.app.pid) throw wdaFailure("STALE_OBSERVATION");
       }
