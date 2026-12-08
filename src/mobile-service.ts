@@ -54,7 +54,13 @@ export interface IosSelectedTarget {
     swipe: true;
     text: true;
     home: true;
+    enter: true;
+    wake: true;
     appLaunch: true;
+    appTerminate: true;
+    appList: boolean;
+    appInstall: boolean;
+    appUninstall: boolean;
     screenshot: true;
     unsupported: readonly string[];
   };
@@ -66,10 +72,15 @@ export interface IosForegroundApp {
   pid: number;
 }
 
+export interface IosInstalledApps {
+  platform: "ios";
+  apps: { packageName: string }[];
+}
+
 export interface IosAppOperationResult {
   platform: "ios";
-  status: "launched";
-  packageName: string;
+  status: "launched" | "terminated" | "installed" | "uninstalled";
+  packageName: string | null;
 }
 
 export type AndroidPlatformDoctor =
@@ -119,10 +130,6 @@ interface CommonTargetMethods {
   prepareGestures(targetToken: string, signal?: AbortSignal): Promise<PreparedGestures>;
   prepareTextInput(targetToken: string, signal?: AbortSignal): Promise<PreparedTextInput>;
   act(targetToken: string, observationId: string, input: unknown, signal?: AbortSignal): Promise<ActionResult>;
-  listApps(targetToken: string, signal?: AbortSignal): Promise<InstalledApps>;
-  terminateApp(targetToken: string, packageName: string, signal?: AbortSignal): Promise<AppOperationResult>;
-  installApp(targetToken: string, filePath: string, signal?: AbortSignal): Promise<AppOperationResult>;
-  uninstallApp(targetToken: string, packageName: string, signal?: AbortSignal): Promise<AppOperationResult>;
   screenRecording(targetToken: string, action: RecordingAction, signal?: AbortSignal): Promise<RecordingResult>;
 }
 
@@ -132,8 +139,12 @@ export interface AndroidMobileService extends CommonTargetMethods {
   doctor(signal?: AbortSignal): Promise<AndroidDoctor>;
   listDevices(signal?: AbortSignal): Promise<DeviceEndpoint[]>;
   selectDevice(endpointId: string, signal?: AbortSignal): Promise<SelectedTarget>;
+  listApps(targetToken: string, signal?: AbortSignal): Promise<InstalledApps>;
   getForegroundApp(targetToken: string, signal?: AbortSignal): Promise<ForegroundApp | null>;
   launchApp(targetToken: string, packageName: string, signal?: AbortSignal): Promise<AppOperationResult>;
+  terminateApp(targetToken: string, packageName: string, signal?: AbortSignal): Promise<AppOperationResult>;
+  installApp(targetToken: string, filePath: string, signal?: AbortSignal): Promise<AppOperationResult>;
+  uninstallApp(targetToken: string, packageName: string, signal?: AbortSignal): Promise<AppOperationResult>;
   stop(): void | Promise<void>;
 }
 
@@ -145,8 +156,12 @@ export interface IosMobileService extends CommonTargetMethods {
   doctor(signal?: AbortSignal): Promise<IosDoctor>;
   listDevices(signal?: AbortSignal): Promise<DeviceEndpoint[]>;
   selectDevice(endpointId: string, signal?: AbortSignal): Promise<IosSelectedTarget>;
+  listApps(targetToken: string, signal?: AbortSignal): Promise<IosInstalledApps>;
   getForegroundApp(targetToken: string, signal?: AbortSignal): Promise<IosForegroundApp | null>;
   launchApp(targetToken: string, packageName: string, signal?: AbortSignal): Promise<IosAppOperationResult>;
+  terminateApp(targetToken: string, packageName: string, signal?: AbortSignal): Promise<IosAppOperationResult>;
+  installApp(targetToken: string, filePath: string, signal?: AbortSignal): Promise<IosAppOperationResult>;
+  uninstallApp(targetToken: string, packageName: string, signal?: AbortSignal): Promise<IosAppOperationResult>;
   stop(): void | Promise<void>;
 }
 
@@ -158,8 +173,12 @@ export interface MultiPlatformService extends CommonTargetMethods {
   doctor(options?: PlatformFilterOptions | AbortSignal, signal?: AbortSignal): Promise<MultiPlatformDoctor>;
   listDevices(options?: PlatformFilterOptions | AbortSignal, signal?: AbortSignal): Promise<MultiPlatformDeviceList>;
   selectDevice(endpointId: string, signal?: AbortSignal): Promise<SelectedTarget | IosSelectedTarget>;
+  listApps(targetToken: string, signal?: AbortSignal): Promise<InstalledApps | IosInstalledApps>;
   getForegroundApp(targetToken: string, signal?: AbortSignal): Promise<ForegroundApp | IosForegroundApp | null>;
   launchApp(targetToken: string, packageName: string, signal?: AbortSignal): Promise<AppOperationResult | IosAppOperationResult>;
+  terminateApp(targetToken: string, packageName: string, signal?: AbortSignal): Promise<AppOperationResult | IosAppOperationResult>;
+  installApp(targetToken: string, filePath: string, signal?: AbortSignal): Promise<AppOperationResult | IosAppOperationResult>;
+  uninstallApp(targetToken: string, packageName: string, signal?: AbortSignal): Promise<AppOperationResult | IosAppOperationResult>;
   stop(): Promise<void>;
 }
 

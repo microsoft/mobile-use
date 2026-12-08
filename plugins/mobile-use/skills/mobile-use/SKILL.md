@@ -112,14 +112,14 @@ After first-use checks and selection under Workflow, `mobile_app_management` use
 
 | `action.kind` | Input and behavior |
 | --- | --- |
-| `list` | Android-only; list all installed package names, including system packages, for the current Android user. No human-readable labels. |
+| `list` | List installed app identifiers (current Android user packages including system packages on Android; managed-USB installed Bundle IDs on iOS; unsupported on external-WDA-only iOS targets). |
 | `foreground` | Read the primary display's foreground package/activity/user, or explicit `null` when no activity is resumed (Bundle ID/pid on iOS). |
 | `launch` | `action.packageName`; launch the specifically requested installed app and verify foreground identity. |
-| `terminate` | `action.packageName`; Android-only force-stop of activities/services and stopped-flag verification. |
-| `install` | `action.filePath`; Android-only install of one existing local `.apk` (1 byte to 512 MiB, 120s limit, `packageName: null` returned). |
-| `uninstall` | `action.packageName`; Android-only deletion of current-user app and app data, verified absent. |
+| `terminate` | `action.packageName`; force-stop activities/services with stopped-flag verification on Android, or WDA terminate with foreground verification on iOS (protecting the active WDA Runner and SpringBoard). |
+| `install` | `action.filePath`; install one existing local `.apk` on Android (1 byte to 512 MiB, 120s limit) or signed local `.ipa` on managed-USB iOS (1 byte to 1 GiB, 300s limit); returns `packageName: null`. |
+| `uninstall` | `action.packageName`; delete the app and its data (current-user app on Android, verified absent; managed-USB iOS app excluding the active WDA Runner). |
 
-Obtain specific authorization or matching scoped session consent before termination; force-stop may discard unsaved app state. Installation and uninstallation always need one-action explicit approval naming the APK/package and device (including current-user app-data deletion for uninstall); never offer session approval for them. Ask only if that exact authorization is missing. Installation requires an absolute local path to a readable regular `.apk`; no URLs, network/UNC/device paths, symlinks, special files, `.ipa`, downloads, permission/downgrade flags, or automatic launch. Mutating app operations invalidate old observations even on failure; observe again before UI input. The combined tool has conservative mutating/destructive annotations. Never suggest allowing the entire app-management tool to avoid prompts for reads. Never retry a mutation automatically if `actionMayHaveRun` is true.
+Obtain specific authorization or matching scoped session consent before termination; force-stop may discard unsaved app state. Installation and uninstallation always need one-action explicit approval naming the package/file and device (including app-data deletion for uninstall); never offer session approval for them. Ask only if that exact authorization is missing. Installation requires an absolute local path to a readable regular `.apk` (Android) or signed `.ipa` (managed-USB iOS); no URLs, network/UNC/device paths, symlinks, special files, downloads, permission/downgrade flags, or automatic launch. Mutating app operations invalidate old observations even on failure; observe again before UI input. The combined tool has conservative mutating/destructive annotations. Never suggest allowing the entire app-management tool to avoid prompts for reads. Never retry a mutation automatically if `actionMayHaveRun` is true.
 
 ## Failure and recovery
 

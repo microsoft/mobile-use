@@ -8,10 +8,12 @@ export async function createIosFixture() {
     sessionId: null as string | null, sequence: 0,
     uuid: "11111111-1111-4111-8111-111111111111", simulator: false, iosVersion: "17.5",
     app: "example.demo", pid: 100, build: "fixture-boot", locked: false,
+    unlockLeavesLocked: false, failUnlock: false,
+    terminateLeavesActive: false, failTerminate: false,
     shade: 8, scale: 2, rotation: 0, rotationX: 0, rotationY: 0,
     buttonEnabled: true, buttonLabel: "Tap", buttonX: 5,
     windowName: "Main", value: "safe", focusId: "editor", focusType: "XCUIElementTypeTextField",
-    overlay: false,
+    overlay: false, extraTab: false,
     prettySource: true, screenshot: undefined as string | undefined,
     failAction: false, failAfterAction: false, corruptSource: false, failSessionDelete: false,
     statusHook: undefined as (() => void | Promise<void>) | undefined,
@@ -24,6 +26,7 @@ export async function createIosFixture() {
     button: { x: 5, y: 5, width: 10, height: 10 },
     editor: { x: 5, y: 25, width: 20, height: 10 },
     table: { x: 1, y: 40, width: 38, height: 39 },
+    tab: { x: 22, y: 5, width: 12, height: 10 },
   };
   const attribute = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
     .replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -38,6 +41,7 @@ export async function createIosFixture() {
         { x: 30, y: 25, width: 5, height: 10 },
         node("XCUIElementTypeStaticText", "private-child", "private-child-label", "private-child-value",
           { x: 30, y: 25, width: 5, height: 10 })) +
+      (state.extraTab ? node("XCUIElementTypeTab", "", "HomeTab", "", rects.tab) : "") +
       (state.overlay ? node("XCUIElementTypeButton", "overlay", "Overlay", "", rects.button) : "");
     const full = { x: 0, y: 0, width: 40, height: 80 };
     const xml = `<AppiumAUT>${node("XCUIElementTypeApplication", "Demo", "Demo", "", full,
@@ -45,13 +49,17 @@ export async function createIosFixture() {
     return state.prettySource ? `\n${xml.replaceAll("><", ">\n  <")}\n` : xml;
   }
   function element(id: keyof typeof rects) {
-    const type = id === "button" ? "XCUIElementTypeButton" : id === "table" ? "XCUIElementTypeTable" : state.focusType;
+    const type = id === "button" ? "XCUIElementTypeButton"
+      : id === "table" ? "XCUIElementTypeTable"
+      : id === "tab" ? "XCUIElementTypeTab"
+      : state.focusType;
     return {
       "element-6066-11e4-a52e-4f735466cecf": id === "editor" ? state.focusId : id,
       type, rect: id === "button" ? buttonRect() : rects[id],
       enabled: id === "button" ? state.buttonEnabled : true, displayed: true,
-      label: id === "button" ? state.buttonLabel : id === "editor" ? "Notes" : "List",
-      "attribute/name": id, "attribute/value": id === "editor" ? state.value : null,
+      label: id === "button" ? state.buttonLabel : id === "editor" ? "Notes" : id === "tab" ? "HomeTab" : "List",
+      "attribute/name": id === "tab" ? null : id,
+      "attribute/value": id === "editor" ? state.value : null,
     };
   }
   const body = async (request: IncomingMessage): Promise<unknown> => {
@@ -98,7 +106,12 @@ export async function createIosFixture() {
       }
       const command = home ? path : path.slice(`/session/${state.sessionId}`.length);
       if (command === "/wda/locked") reply(state.locked);
-      else if (command === "/wda/activeAppInfo") reply({ bundleId: state.app, pid: state.pid, name: "private-device-name" });
+      else if (command === "/wda/unlock") {
+        await state.actionHook?.();
+        if (state.failUnlock) { reply({ error: "unknown error", message: "private-error" }, 500); return; }
+        if (!state.unlockLeavesLocked) state.locked = false;
+        reply(null);
+      } else if (command === "/wda/activeAppInfo") reply({ bundleId: state.app, pid: state.pid, name: "private-device-name" });
       else if (command === "/wda/screen") reply({ screenSize: { width: 40, height: 80 }, scale: state.scale });
       else if (command === "/orientation") reply(state.rotation === 0 || state.rotation === 180 ? "PORTRAIT" : "LANDSCAPE");
       else if (command === "/rotation") reply({ x: state.rotationX, y: state.rotationY, z: state.rotation });
@@ -111,10 +124,13 @@ export async function createIosFixture() {
       else if (command === "/element/active") reply(element("editor"));
       else if (command === "/elements") {
         const predicate = typeof input === "object" && input !== null && "value" in input ? String(input.value) : "";
-        const id = predicate.includes("'button'") ? "button" : predicate.includes("'table'") ? "table" : "editor";
+        const id = predicate.includes("'button'") ? "button"
+          : predicate.includes("'table'") ? "table"
+          : predicate.includes("'HomeTab'") ? "tab"
+          : "editor";
         reply([element(id)]);
       } else if (command.endsWith("/attribute/hittable")) reply(true);
-      else if (command === "/actions" || command.endsWith("/value") || home) {
+      else if (command === "/actions" || command === "/wda/keys" || command.endsWith("/value") || home) {
         await state.actionHook?.();
         if (command.endsWith("/value") && typeof input === "object" && input !== null && "text" in input) state.value += String(input.text);
         if (home) { state.app = "com.apple.springboard"; state.pid++; }
@@ -124,6 +140,16 @@ export async function createIosFixture() {
         if (typeof input === "object" && input !== null && "bundleId" in input) state.app = String(input.bundleId);
         state.pid++;
         if (state.failAction) response.destroy(); else reply(null);
+      } else if (command === "/wda/apps/terminate") {
+        await state.actionHook?.();
+        if (state.failTerminate) { reply({ error: "unknown error", message: "private-error" }, 500); return; }
+        const bundleId = typeof input === "object" && input !== null && "bundleId" in input ? String(input.bundleId) : "";
+        const wasActive = state.app === bundleId;
+        if (wasActive && !state.terminateLeavesActive) {
+          state.app = "com.apple.springboard";
+          state.pid++;
+        }
+        if (state.failAction) response.destroy(); else reply(wasActive);
       } else reply({ error: "unknown command", message: "private-error" }, 404);
     })().catch(() => {
       response.statusCode = 500;

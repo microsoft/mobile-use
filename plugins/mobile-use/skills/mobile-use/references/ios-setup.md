@@ -70,19 +70,28 @@ missing Android ADB never blocks ready iOS endpoints and vice versa):
   runs as one W3C touch sequence preserving `delayMs` without any helper
   `prepare` step. `long_press` is a fixed one-second stationary press; never
   substitute it for `tap`.
-- **Keys**: `mobile_press_key` supports `HOME` only on iOS. `BACK` and `ENTER`
-  are unsupported on iOS; never simulate `BACK` with an unapproved edge-swipe
-  guess.
+- **Keys**: `mobile_press_key` supports `HOME` and `ENTER` on iOS (`ENTER` is
+  blocked when a secure password field is focused and must never be used to
+  submit forms, messages, credentials, purchases, or permissions). `BACK` is
+  unsupported on iOS; never simulate `BACK` with an unapproved edge-swipe guess.
+- **Wake**: `mobile_wake` checks WDA lock state and dismisses only an unsecured
+  lock screen (`keyguardDismissed: true/false`); passcode- or biometric-protected
+  devices fail with `MANUAL_UNLOCK_REQUIRED` for manual authentication.
 - **Text input**: `mobile_input_text` (`action.kind: "type_text"`) types 1-256
   UTF-16 code units (including Unicode and emoji without helper preparation) at
   the **current cursor** of one unchanged, enabled, visible, focused
   non-password native iOS editor. Unlike Android's text helper, WDA cannot
   guarantee insertion at the end of existing text. Control characters and line
   breaks are rejected; never clear or submit fields automatically.
-- **App management**: `mobile_app_management` supports `foreground` and `launch`
-  only, where `packageName` is the exact iOS **Bundle ID**. `list`, `terminate`,
-  `install`, and `uninstall` are unsupported on iOS.
-- **Android-only tools**: `mobile_wake`, `mobile_screen_recording`, and
-  `mobile_start_adb_server` are Android-only; never call WDA unlock, capture
-  passcode screens, start WDA MJPEG streams as a recording substitute, or fail
-  over from an iOS error to ADB.
+- **App management**: `mobile_app_management` supports `foreground`, `launch`,
+  and `terminate` on both managed USB and external WDA targets (using the exact
+  iOS **Bundle ID** in `packageName`; terminating the active WDA Runner or
+  SpringBoard is blocked). On managed USB targets, `list`, `install` (local
+  signed `.ipa`, one-action explicit approval), and `uninstall` (one-action
+  explicit approval, protecting the active WDA Runner) are also supported via
+  the runtime's USB-isolated `go-ios` channel; external-WDA-only targets return
+  `UNSUPPORTED_OPERATION` for `list`, `install`, and `uninstall`.
+- **Android-only tools**: `mobile_screen_recording` and
+  `mobile_start_adb_server` are Android-only; never capture passcode screens,
+  start WDA MJPEG streams as a recording substitute, or fail over from an iOS
+  error to ADB.

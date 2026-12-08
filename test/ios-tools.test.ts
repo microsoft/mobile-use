@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -135,6 +136,19 @@ for (const mode of ["legacy", "auto"] as const) {
     } });
     assert.equal(launch.isError, undefined);
     assert.equal(payload(launch).packageName, "example.target-app");
+    const terminate = await client.callTool({ name: "mobile_app_management", arguments: {
+      targetToken, action: { kind: "terminate", packageName: "example.target-app" },
+    } });
+    assert.equal(terminate.isError, undefined);
+    assert.equal(payload(terminate).status, "terminated");
+    const externalList = await client.callTool({ name: "mobile_app_management", arguments: {
+      targetToken, action: { kind: "list" },
+    } });
+    assert.equal(externalList.isError, true);
+    assert.equal((payload(externalList).error as { code?: string })?.code, "UNSUPPORTED_OPERATION");
+    const awake = await client.callTool({ name: "mobile_wake", arguments: { targetToken } });
+    assert.equal(awake.isError, undefined);
+    assert.equal(payload(awake).status, "awake-and-unlocked");
     const old = await client.callTool({ name: "mobile_press_key",
       arguments: { targetToken, observationId: afterSwipe.observationId, key: "HOME" } });
     assert.equal(old.isError, true);
@@ -145,6 +159,11 @@ for (const mode of ["legacy", "auto"] as const) {
     const home = await client.callTool({ name: "mobile_press_key",
       arguments: { targetToken, observationId: screen.observationId, key: "HOME" } });
     assert.equal(home.isError, undefined);
+    const afterHome = payload(home).after;
+    assert.ok(isRecord(afterHome));
+    const enter = await client.callTool({ name: "mobile_press_key",
+      arguments: { targetToken, observationId: afterHome.observationId, key: "ENTER" } });
+    assert.equal(enter.isError, undefined);
     const unsupported = await client.callTool({ name: "mobile_screen_recording",
       arguments: { targetToken, action: { kind: "capabilities" } } });
     const error = payload(unsupported).error;
@@ -197,6 +216,52 @@ for (const mode of ["legacy", "auto"] as const) {
     } });
     assert.equal(input.isError, undefined);
     assert.equal(f.http.state.value, "saferuntime-test");
+    const afterInput = payload(input).after;
+    assert.ok(isRecord(afterInput));
+    const entered = await client.callTool({
+      name: "mobile_press_key",
+      arguments: { targetToken: selected.targetToken, observationId: afterInput.observationId, key: "ENTER" },
+    });
+    assert.equal(entered.isError, undefined);
+    const listedApps = await client.callTool({
+      name: "mobile_app_management",
+      arguments: { targetToken: selected.targetToken, action: { kind: "list" } },
+    });
+    assert.equal(listedApps.isError, undefined);
+    assert.deepEqual(payload(listedApps), {
+      platform: "ios",
+      apps: [
+        { packageName: "example.demo" },
+        { packageName: "example.runner.xctrunner" },
+        { packageName: "example.target-app" },
+      ],
+    });
+    const appIpa = path.join(f.directory, "business-app.ipa");
+    await writeFile(appIpa, "fixture-business-ipa");
+    const installed = await client.callTool({
+      name: "mobile_app_management",
+      arguments: { targetToken: selected.targetToken, action: { kind: "install", filePath: appIpa } },
+    });
+    assert.equal(installed.isError, undefined);
+    assert.deepEqual(payload(installed), { platform: "ios", status: "installed", packageName: null });
+    const terminated = await client.callTool({
+      name: "mobile_app_management",
+      arguments: { targetToken: selected.targetToken, action: { kind: "terminate", packageName: "example.demo" } },
+    });
+    assert.equal(terminated.isError, undefined);
+    assert.deepEqual(payload(terminated), { platform: "ios", status: "terminated", packageName: "example.demo" });
+    const runnerUninstall = await client.callTool({
+      name: "mobile_app_management",
+      arguments: { targetToken: selected.targetToken, action: { kind: "uninstall", packageName: "example.runner.xctrunner" } },
+    });
+    assert.equal(runnerUninstall.isError, true);
+    assert.equal((payload(runnerUninstall).error as { code?: string })?.code, "APP_UNINSTALL_FAILED");
+    const uninstalled = await client.callTool({
+      name: "mobile_app_management",
+      arguments: { targetToken: selected.targetToken, action: { kind: "uninstall", packageName: "example.target-app" } },
+    });
+    assert.equal(uninstalled.isError, undefined);
+    assert.deepEqual(payload(uninstalled), { platform: "ios", status: "uninstalled", packageName: "example.target-app" });
     const stopped = await client.callTool({ name: "mobile_ios_runtime",
       arguments: { action: { kind: "stop", runtimeToken } } });
     assert.equal(stopped.isError, undefined);

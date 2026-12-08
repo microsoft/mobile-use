@@ -39,8 +39,10 @@ export async function runtimeFixture(t: TestContext, options: { directory?: stri
   const events: string[] = [];
   const state = {
     connected: true, running: false, leaveRunnerRunning: false, closeRunnerWithTunnel: false, failImage: false, failInstall: false,
+    failUninstall: false, failAppsList: false,
     failTunnelStop: false, badInfo: false, productVersion: "18.5",
     imageAutoNoMount: false, imageMounted: false, imageListOutput: undefined as string | undefined,
+    installedAppsOutput: "example.demo Demo\nexample.target-app Target App\nexample.runner.xctrunner Runner\n" as string,
     installHook: undefined as (() => Promise<void>) | undefined,
     imageHook: undefined as (() => Promise<void>) | undefined,
     listHook: undefined as (() => Promise<void>) | undefined,
@@ -86,12 +88,23 @@ export async function runtimeFixture(t: TestContext, options: { directory?: stri
         if (state.failImage) throw runtimeFailure("IOS_RUNTIME_FAILED", true);
         state.imageMounted = !state.imageAutoNoMount;
       }
+      if (args.includes("apps")) {
+        events.push("apps");
+        if (state.failAppsList) throw runtimeFailure("IOS_RUNTIME_FAILED", false);
+        return state.installedAppsOutput;
+      }
       if (args.includes("install")) {
         events.push("install");
         await state.installHook?.();
         if (state.failInstall) throw runtimeFailure("IOS_RUNTIME_FAILED", true);
       }
-      assert.equal(args.includes("uninstall"), false, "retention policy never uninstalls");
+      if (args.includes("uninstall")) {
+        const bundleIdx = args.indexOf("--bundleid");
+        const bundleId = bundleIdx >= 0 ? args[bundleIdx + 1] : undefined;
+        assert.notEqual(bundleId, "example.runner.xctrunner", "retention policy never uninstalls the WDA Runner");
+        events.push("uninstall");
+        if (state.failUninstall) throw runtimeFailure("IOS_RUNTIME_FAILED", true);
+      }
       return "";
     },
     async start(_file, args, _logPath, environment) {

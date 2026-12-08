@@ -6,7 +6,9 @@ import { isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { checkCancelled, MobileUseError, publicError, type ErrorInfo } from "../errors.js";
+import type { IosInstalledApps } from "../mobile-service.js";
 import type { DeviceEndpoint } from "../types.js";
+import { parseIosInstalledApps } from "./apps.js";
 import { iosBundleIdSchema, WdaClient, wdaFailure } from "./wda.js";
 import { AppleUsbBackend, udidSchema, UsbProxy, usbMuxEndpoint, type UsbBackend } from "./usb.js";
 import { NativeUsbBridge } from "./usbmux-bridge.js";
@@ -57,6 +59,9 @@ export interface IosRuntime {
   binding(endpointId?: string): RuntimeBinding;
   bindings?(): RuntimeBinding[];
   verify(token: string, signal?: AbortSignal): Promise<void>;
+  listApps(token: string, signal?: AbortSignal): Promise<IosInstalledApps>;
+  installApp(token: string, ipaPath: string, signal?: AbortSignal): Promise<void>;
+  uninstallApp(token: string, bundleId: string, signal?: AbortSignal): Promise<void>;
   control(action: IosRuntimeAction, signal?: AbortSignal, priorCleanupFailed?: boolean): Promise<IosRuntimeStatus>;
   cancelPending(token?: string): void;
   close(priorCleanupFailed?: boolean | ReadonlySet<string>): Promise<void>;
@@ -338,6 +343,90 @@ export class ManagedIosRuntime implements IosRuntime {
     }
     if (this.binding().token !== token) throw runtimeFailure("IOS_RUNTIME_CONFLICT");
     checkCancelled(signal);
+  }
+
+  private globalArgs(udid: string): string[] {
+    return ["--udid", udid, "--tunnel-info-host", "127.0.0.1", "--tunnel-info-port", String(this.tunnelPort)];
+  }
+
+  async listApps(token: string, signal?: AbortSignal): Promise<IosInstalledApps> {
+    await this.verify(token, signal);
+    const binding = this.binding();
+    const logs = join(this.config.stateDirectory, "logs");
+    let output: string;
+    try {
+      output = await this.commands.run(
+        this.config.executable,
+        [...this.globalArgs(binding.udid), "apps", "--all", "--list"],
+        30000,
+        signal,
+        false,
+        join(logs, `apps-list-${token}.log`),
+        this.nativeEnvironment(),
+      );
+    } catch (error) {
+      checkCancelled(signal);
+      const failure = publicError(error);
+      if (["CANCELLED", "DEVICE_NOT_FOUND", "TRANSPORT_LOST", "IOS_RUNTIME_NOT_READY", "IOS_RUNTIME_CONFLICT", "APP_LIST_UNAVAILABLE"].includes(failure.code)) {
+        throw failure;
+      }
+      throw new MobileUseError("APP_LIST_UNAVAILABLE", "The installed iOS apps could not be listed.",
+        "Verify the managed USB runtime and device connection.", false, false);
+    }
+    await this.verify(token, signal);
+    return parseIosInstalledApps(output);
+  }
+
+  async installApp(token: string, ipaPath: string, signal?: AbortSignal): Promise<void> {
+    await this.verify(token, signal);
+    const binding = this.binding();
+    const logs = join(this.config.stateDirectory, "logs");
+    try {
+      await this.commands.run(
+        this.config.executable,
+        [...this.globalArgs(binding.udid), "install", "--path", ipaPath],
+        300000,
+        signal,
+        true,
+        join(logs, `app-install-${token}.log`),
+        this.nativeEnvironment(),
+      );
+    } catch (error) {
+      const failure = publicError(error);
+      if (["CANCELLED", "DEVICE_NOT_FOUND", "TRANSPORT_LOST", "IOS_RUNTIME_NOT_READY", "IOS_RUNTIME_CONFLICT"].includes(failure.code)) {
+        throw new MobileUseError(failure.code, failure.message, failure.remediation, false, true);
+      }
+      throw new MobileUseError("APP_INSTALL_FAILED", "The local .ipa could not be installed on the selected iOS device.",
+        "Verify the .ipa is signed for this device and check the local runtime log before retrying manually.", false, true);
+    }
+  }
+
+  async uninstallApp(token: string, bundleId: string, signal?: AbortSignal): Promise<void> {
+    await this.verify(token, signal);
+    if (bundleId === this.config.bundleId) {
+      throw new MobileUseError("APP_UNINSTALL_FAILED", "Cannot uninstall the active WDA Runner bundle.",
+        "Choose a user-installed business app Bundle ID. Managed runtime retains its WDA Runner.", false, false);
+    }
+    const binding = this.binding();
+    const logs = join(this.config.stateDirectory, "logs");
+    try {
+      await this.commands.run(
+        this.config.executable,
+        [...this.globalArgs(binding.udid), "uninstall", "--bundleid", bundleId],
+        60000,
+        signal,
+        true,
+        join(logs, `app-uninstall-${token}.log`),
+        this.nativeEnvironment(),
+      );
+    } catch (error) {
+      const failure = publicError(error);
+      if (["CANCELLED", "DEVICE_NOT_FOUND", "TRANSPORT_LOST", "IOS_RUNTIME_NOT_READY", "IOS_RUNTIME_CONFLICT"].includes(failure.code)) {
+        throw new MobileUseError(failure.code, failure.message, failure.remediation, false, true);
+      }
+      throw new MobileUseError("APP_UNINSTALL_FAILED", "The app could not be uninstalled from the selected iOS device.",
+        "Verify the Bundle ID is installed and removable on this device before retrying manually.", false, true);
+    }
   }
 
   private assertRunning() {
@@ -835,6 +924,28 @@ export class ManagedIosRuntimePool implements IosRuntime {
     if (runtime) return runtime.verify(token, signal);
     if (this.bindings().length > 0) throw runtimeFailure("IOS_RUNTIME_CONFLICT");
     throw runtimeFailure("IOS_RUNTIME_NOT_READY");
+  }
+
+  private resolveRuntimeForToken(token: string): ManagedIosRuntime {
+    const active = this.findByToken(token);
+    if (active) return active;
+    const udid = this.tokenToUdid.get(token);
+    const runtime = udid ? this.runtimes.get(udid) : undefined;
+    if (runtime) return runtime;
+    if (this.bindings().length > 0) throw runtimeFailure("IOS_RUNTIME_CONFLICT");
+    throw runtimeFailure("IOS_RUNTIME_NOT_READY");
+  }
+
+  listApps(token: string, signal?: AbortSignal): Promise<IosInstalledApps> {
+    return this.resolveRuntimeForToken(token).listApps(token, signal);
+  }
+
+  installApp(token: string, ipaPath: string, signal?: AbortSignal): Promise<void> {
+    return this.resolveRuntimeForToken(token).installApp(token, ipaPath, signal);
+  }
+
+  uninstallApp(token: string, bundleId: string, signal?: AbortSignal): Promise<void> {
+    return this.resolveRuntimeForToken(token).uninstallApp(token, bundleId, signal);
   }
 
   async control(action: IosRuntimeAction, signal?: AbortSignal, priorCleanupFailed = false): Promise<IosRuntimeStatus> {
