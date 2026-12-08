@@ -20,6 +20,7 @@ export async function createIosFixture() {
     sourceHook: undefined as (() => void | Promise<void>) | undefined,
     sessionCreateHook: undefined as (() => Promise<void>) | undefined,
     actionHook: undefined as (() => Promise<void>) | undefined,
+    activeElementReply: undefined as (() => { value: unknown; status?: number }) | undefined,
   };
   const buttonRect = () => ({ ...rects.button, x: state.buttonX });
   const rects = {
@@ -125,7 +126,14 @@ export async function createIosFixture() {
         reply(xml);
       } else if (command === "/screenshot") reply(state.screenshot ??
         png(Math.round(40 * state.scale), Math.round(80 * state.scale), state.shade).toString("base64"));
-      else if (command === "/element/active") reply(element("editor"));
+      else if (command === "/element/active") {
+        if (state.activeElementReply) {
+          const custom = state.activeElementReply();
+          reply(custom.value, custom.status ?? 200);
+        } else {
+          reply(element("editor"));
+        }
+      }
       else if (command === "/elements") {
         const predicate = typeof input === "object" && input !== null && "value" in input ? String(input.value) : "";
         const id = predicate.includes("'button'") ? "button"

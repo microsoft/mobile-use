@@ -274,7 +274,10 @@ export class WdaClient {
       if (error instanceof MobileUseError && error.code === "ELEMENT_CHANGED") return false;
       throw error;
     }
-    return isRecord(result) && result.type === "XCUIElementTypeSecureTextField";
+    if (!isRecord(result) || typeof result.type !== "string" || result.type.length === 0) {
+      throw wdaFailure("WDA_RESPONSE_INVALID");
+    }
+    return result.type === "XCUIElementTypeSecureTextField";
   }
 
   async assertHittable(sessionId: string, elementId: string, signal?: AbortSignal) {

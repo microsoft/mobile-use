@@ -368,13 +368,48 @@ test("Home and Enter work while unsupported capabilities reject explicitly witho
   assert.equal(mutations(f).length, 2);
 });
 
-test("ENTER rejects when a secure password field is focused without sending keys", async (t) => {
+test("ENTER rejects when a secure password field is focused or active-element metadata is malformed without sending keys", async (t) => {
   const f = await fixture(t);
   const token = await select(f);
   const screen = await f.service.observe(token, undefined, false);
   f.state.focusType = "XCUIElementTypeSecureTextField";
   await assert.rejects(f.service.act(token, screen.observation.observationId, { kind: "key", key: "ENTER" }),
     (error: unknown) => error instanceof MobileUseError && error.code === "TEXT_INPUT_UNSUPPORTED" && !error.actionMayHaveRun);
+  assert.equal(mutations(f).length, 0);
+
+  // Direct WDA check: malformed active-element payloads must fail closed with WDA_RESPONSE_INVALID.
+  const sessionId = f.state.sessionId;
+  assert.ok(sessionId);
+  const wda = new WdaClient(f.url);
+  for (const malformed of [null, {}, { type: "" }, { type: 123 }]) {
+    f.state.activeElementReply = () => ({ value: malformed });
+    await assert.rejects(wda.isSecureFieldFocused(sessionId), (error: unknown) =>
+      error instanceof MobileUseError && error.code === "WDA_RESPONSE_INVALID" && !error.actionMayHaveRun);
+  }
+  f.state.activeElementReply = () => ({ value: { error: "no such element", message: "none" }, status: 404 });
+  assert.equal(await wda.isSecureFieldFocused(sessionId), false);
+  f.state.activeElementReply = undefined;
+
+  // End-to-end ENTER dispatch rejects malformed active-element reply before sending keys.
+  f.state.focusType = "XCUIElementTypeTextField";
+  const nextScreen = await f.service.observe(token, undefined, false);
+  let activeCalls = 0;
+  f.state.activeElementReply = () => {
+    activeCalls++;
+    if (activeCalls === 1) {
+      return {
+        value: {
+          "element-6066-11e4-a52e-4f735466cecf": "editor",
+          type: "XCUIElementTypeTextField",
+          rect: { x: 5, y: 25, width: 20, height: 10 },
+          enabled: true, displayed: true, label: "Notes", "attribute/name": "editor", "attribute/value": "safe",
+        },
+      };
+    }
+    return { value: {} };
+  };
+  await assert.rejects(f.service.act(token, nextScreen.observation.observationId, { kind: "key", key: "ENTER" }),
+    (error: unknown) => error instanceof MobileUseError && error.code === "WDA_RESPONSE_INVALID" && !error.actionMayHaveRun);
   assert.equal(mutations(f).length, 0);
 });
 

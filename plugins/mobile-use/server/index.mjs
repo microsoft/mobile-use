@@ -53645,7 +53645,10 @@ var WdaClient = class {
       if (error62 instanceof MobileUseError && error62.code === "ELEMENT_CHANGED") return false;
       throw error62;
     }
-    return isRecord(result2) && result2.type === "XCUIElementTypeSecureTextField";
+    if (!isRecord(result2) || typeof result2.type !== "string" || result2.type.length === 0) {
+      throw wdaFailure("WDA_RESPONSE_INVALID");
+    }
+    return result2.type === "XCUIElementTypeSecureTextField";
   }
   async assertHittable(sessionId, elementId, signal) {
     if (await this.command(sessionId, "GET", `/element/${elementId}/attribute/hittable`, signal) !== true) {
@@ -58422,7 +58425,7 @@ var multiPlatformToolPrompts = {
     description: joinPrompt([
       "Manage apps on the selected targetToken without screenshots or observationId; mutations invalidate that target's prior observations.",
       "Android supports list, foreground, launch, terminate (requires specific or scoped session consent), install (local .apk, one-action explicit approval), and uninstall (deletes current-user app data, one-action explicit approval) using Android packageName.",
-      "iOS supports foreground, launch, and terminate (via WDA, protecting the active WDA Runner and SpringBoard; external-WDA targets require MOBILE_USE_IOS_RUNNER_BUNDLE_ID for terminate so the Runner identity can be verified) using exact iOS Bundle ID in packageName, plus managed-USB list, install (local signed .ipa, one-action explicit approval), and uninstall (one-action explicit approval, protecting the active Runner); list/install/uninstall fail with UNSUPPORTED_OPERATION on external-WDA-only targets. Never retry uncertain mutations."
+      "iOS supports foreground, launch, and terminate (via WDA, requires specific or scoped session consent, protecting the active WDA Runner and SpringBoard; external-WDA targets require MOBILE_USE_IOS_RUNNER_BUNDLE_ID for terminate so the Runner identity can be verified) using exact iOS Bundle ID in packageName, plus managed-USB list, install (local signed .ipa, one-action explicit approval), and uninstall (one-action explicit approval, protecting the active Runner); list/install/uninstall fail with UNSUPPORTED_OPERATION on external-WDA-only targets. Never retry uncertain mutations."
     ])
   }
 };
