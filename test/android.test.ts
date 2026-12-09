@@ -487,6 +487,14 @@ test("hierarchy capture forces a remote terminal while PNG capture remains binar
   ]);
 });
 
+test("screenshot drops a text warning that screencap writes before the PNG signature", async () => {
+  const adb = new FakeAdb();
+  const png = adb.image;
+  adb.image = Buffer.concat([Buffer.from("[Warning] Multiple displays were found, but no display id was specified.\n"), png]);
+  const capture = await backend(adb).screenshot();
+  assert.deepEqual(capture.image, png);
+});
+
 test("physical identity and modern wireless evidence are checked on the selected transport", async () => {
   const adb = new FakeAdb();
   assert.equal((await backend(adb).identity()).hardwareSerial, USB);

@@ -51490,6 +51490,7 @@ function parseKeyguardState(output2) {
   if (!user || !/^(0|[1-9]\d*)$/.test(user) || !Number.isSafeInteger(Number(user)) || delegateUser !== "-10000" && delegateUser !== user || delegate.has("mCurrentUserId") && delegate.get("mCurrentUserId") !== user) keyguardUnavailable();
   return { ...state, userId: Number(user) };
 }
+var PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 function invalidImage() {
   throw new MobileUseError(
     "INVALID_IMAGE",
@@ -52081,7 +52082,9 @@ var AndroidBackend = class {
     };
   }
   async screenshot(signal) {
-    const image = await this.command(["exec-out", "screencap", "-p"], signal ? { signal } : {});
+    const output2 = await this.command(["exec-out", "screencap", "-p"], signal ? { signal } : {});
+    const start = output2.indexOf(PNG_SIGNATURE);
+    const image = start > 0 ? output2.subarray(start) : output2;
     return { image, ...validatePng(image) };
   }
   async hierarchy(signal) {
