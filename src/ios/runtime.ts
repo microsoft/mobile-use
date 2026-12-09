@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, open, readFile, stat, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { createServer, type Server } from "node:net";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { checkCancelled, MobileUseError, publicError, type ErrorInfo } from "../errors.js";
@@ -91,9 +93,22 @@ export interface RuntimeConfig {
 
 const maxTunnelPort = 65534;
 
+function defaultRuntimeExecutable(): string {
+  const binary = process.platform === "win32" ? "mobile-use-ios-runtime.exe" : "mobile-use-ios-runtime";
+  const here = dirname(fileURLToPath(import.meta.url));
+  for (const candidate of [
+    join(here, "..", "..", "native", "ios-runtime", "target", "release", binary),
+    join(here, "..", "..", "..", "native", "ios-runtime", "target", "release", binary),
+  ]) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return "ios";
+}
+
 export function readRuntimeConfig(environment: NodeJS.ProcessEnv): RuntimeConfig {
   const config = z.object({
-    MOBILE_USE_GO_IOS_PATH: z.string().min(1).max(4096).default("ios"),
+    MOBILE_USE_IOS_RUNTIME_BIN: z.string().min(1).max(4096).optional(),
+    MOBILE_USE_GO_IOS_PATH: z.string().min(1).max(4096).optional(),
     MOBILE_USE_IOS_RUNNER_BUNDLE_ID: iosBundleIdSchema.refine((value) => value.endsWith(".xctrunner")),
     MOBILE_USE_IOS_RUNNER_IPA: z.string().optional(),
     MOBILE_USE_IOS_STATE_DIR: z.string().default(join(homedir(), ".mobile-use", "ios-runtime")),
@@ -105,8 +120,11 @@ export function readRuntimeConfig(environment: NodeJS.ProcessEnv): RuntimeConfig
       (!isAbsolute(config.data.MOBILE_USE_IOS_RUNNER_IPA) || !/\.ipa$/i.test(config.data.MOBILE_USE_IOS_RUNNER_IPA)))) {
     throw runtimeFailure("IOS_RUNTIME_CONFIG_INVALID");
   }
+  const executable = config.data.MOBILE_USE_IOS_RUNTIME_BIN
+    ?? config.data.MOBILE_USE_GO_IOS_PATH
+    ?? defaultRuntimeExecutable();
   return {
-    executable: config.data.MOBILE_USE_GO_IOS_PATH, bundleId: config.data.MOBILE_USE_IOS_RUNNER_BUNDLE_ID,
+    executable, bundleId: config.data.MOBILE_USE_IOS_RUNNER_BUNDLE_ID,
     ...(config.data.MOBILE_USE_IOS_RUNNER_IPA ? { ipaPath: config.data.MOBILE_USE_IOS_RUNNER_IPA } : {}),
     stateDirectory: config.data.MOBILE_USE_IOS_STATE_DIR,
     devicePort: config.data.MOBILE_USE_IOS_WDA_PORT, tunnelPort: config.data.MOBILE_USE_IOS_TUNNEL_PORT,
@@ -237,6 +255,11 @@ async function checkGoIosPrerequisites(
   }
   let version: unknown;
   try { version = JSON.parse(output); } catch { throw runtimeFailure("IOS_RUNTIME_CONFIG_INVALID"); }
+  const rustParsed = z.object({
+    runtime: z.literal("mobile-use-ios-runtime"),
+    version: z.string().min(1),
+  }).safeParse(version);
+  if (rustParsed.success) return `${rustParsed.data.runtime}@${rustParsed.data.version}`;
   const parsed = z.object({ version: z.enum(["v1.3.2", "1.3.2"]) }).safeParse(version);
   if (!parsed.success) throw runtimeFailure("IOS_RUNTIME_CONFIG_INVALID");
   return parsed.data.version;

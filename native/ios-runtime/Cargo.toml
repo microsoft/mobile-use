@@ -1,0 +1,31 @@
+[package]
+name = "mobile-use-ios-runtime"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+idevice = { version = "0.1.68", features = [
+  "afc",
+  "application_listing",
+  "core_device_proxy",
+  "dvt",
+  "installation_proxy",
+  "mobile_image_mounter",
+  "pair",
+  "rsd",
+  "tcp",
+  "tss",
+  "tunnel_tcp_stack",
+  "usbmuxd",
+  "wda",
+  "xctest",
+  "xpc",
+] }
+plist = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -4,6 +4,7 @@ dist/
 .test-build/
 .test-artifacts/
 evidence/
+native/ios-runtime/target/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

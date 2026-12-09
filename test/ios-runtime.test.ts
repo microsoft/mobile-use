@@ -1892,5 +1892,30 @@ test("exited tunnel during preparation preserves classified diagnostics without 
   await runtime.close();
 });
 
+test("readRuntimeConfig honors MOBILE_USE_IOS_RUNTIME_BIN and prerequisites accepts Rust runtime version output", async () => {
+  const customBin = join(tmpdir(), process.platform === "win32" ? "mobile-use-ios-runtime.exe" : "mobile-use-ios-runtime");
+  const config = readRuntimeConfig({
+    MOBILE_USE_IOS_RUNTIME_BIN: customBin,
+    MOBILE_USE_IOS_RUNNER_BUNDLE_ID: "example.runner.xctrunner",
+  });
+  assert.equal(config.executable, customBin);
+
+  const usb: UsbBackend = {
+    async readBuid() { return "fixture-host-buid"; },
+    async readPairRecord(udid) { return Buffer.from(`pair-${udid}`); },
+    async list() { return []; },
+    async connect() { throw usbFailure("DEVICE_NOT_FOUND"); },
+  };
+  const commands: RuntimeCommands = {
+    async run(_file, args) {
+      if (args[0] === "version") return JSON.stringify({ runtime: "mobile-use-ios-runtime", version: "0.1.0" });
+      return "";
+    },
+    async start() { throw runtimeFailure("IOS_RUNTIME_FAILED"); },
+  };
+  const runtime = new ManagedIosRuntime(config, usb, commands, { platform: "win32" });
+  assert.equal(await runtime.prerequisites(), "mobile-use-ios-runtime@0.1.0");
+});
+
 
 
