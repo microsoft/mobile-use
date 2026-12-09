@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { cp, link, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import {
+  createDeterministicZip,
+  getArchiveFileNames,
+  parseSha256File,
+  readAndValidateZip,
+  sha256Hex,
+  validateArchiveEntryPath,
+} from "../scripts/pack-android-plugin.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const artifact = path.join(root, "plugins", "mobile-use");
@@ -797,4 +805,497 @@ test("build-plugin.mjs enforces CLI validation and Android-only isolation gates"
   runBuild(["--target", "awesome-copilot", "--out-dir", customAwesomeOut]);
   runBuild(["--target", "awesome-copilot", "--out-dir", customAwesomeOut]);
   assert.ok((await stat(path.join(customAwesomeOut, "skills", "mobile-use", "references", "ios-setup.md"))).isFile());
+});
+
+function extractZipWithPlatformTool(zipPath, destDir) {
+  if (process.platform === "win32") {
+    const result = spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($env:ZIP_SRC, $env:ZIP_DEST)",
+      ],
+      {
+        encoding: "utf8",
+        windowsHide: true,
+        timeout: 60_000,
+        env: { ...process.env, ZIP_SRC: zipPath, ZIP_DEST: destDir },
+      },
+    );
+    assert.equal(result.status, 0, `.NET ZipFile extraction failed: ${result.error ?? ""}\n${result.stdout}\n${result.stderr}`);
+    return;
+  }
+
+  let result = spawnSync("unzip", ["-qq", zipPath, "-d", destDir], {
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  if (result.error?.code === "ENOENT") {
+    result = spawnSync("python3", ["-m", "zipfile", "-e", zipPath, destDir], {
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+  }
+  assert.equal(result.status, 0, `Platform unzip failed: ${result.error ?? ""}\n${result.stdout}\n${result.stderr}`);
+}
+
+test("pack-android-plugin.mjs produces deterministic ZIP bytes and matching .sha256 with CLS-safe root paths", async (t) => {
+  const packageInfo = await json(path.join(root, "package.json"));
+  assert.equal(packageInfo.scripts["pack:plugin:android"], "node scripts/pack-android-plugin.mjs");
+  const { zipFileName, sha256FileName } = getArchiveFileNames(packageInfo.version);
+
+  const outDir1 = await mkdtemp(path.join(tmpdir(), "mobile-use zip one "));
+  const outDir2 = await mkdtemp(path.join(tmpdir(), "mobile-use zip two "));
+  t.after(async () => {
+    await rm(outDir1, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await rm(outDir2, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+
+  const packScript = path.join(root, "scripts", "pack-android-plugin.mjs");
+  for (const outDir of [outDir1, outDir2]) {
+    const packed = spawnSync(process.execPath, [packScript, "--out-dir", outDir], {
+      cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000,
+    });
+    assert.equal(packed.status, 0, `${packed.error ?? ""}\n${packed.stdout}\n${packed.stderr}`);
+  }
+
+  const zipPath1 = path.join(outDir1, zipFileName);
+  const shaPath1 = path.join(outDir1, sha256FileName);
+  const zipPath2 = path.join(outDir2, zipFileName);
+  const shaPath2 = path.join(outDir2, sha256FileName);
+
+  const zip1 = await readFile(zipPath1);
+  const zip2 = await readFile(zipPath2);
+  const sha1 = await readFile(shaPath1, "utf8");
+  const sha2 = await readFile(shaPath2, "utf8");
+
+  assert.equal(Buffer.compare(zip1, zip2), 0, "Repeated packing must produce byte-identical ZIP archives.");
+  assert.equal(sha1, sha2, "Repeated packing must produce identical .sha256 files.");
+  assert.doesNotMatch(sha1, /\r\n/, ".sha256 file must use LF line endings for cross-platform sha256sum compatibility.");
+
+  const expectedDigest = sha256Hex(zip1);
+  assert.equal(sha1, `${expectedDigest}  ${zipFileName}\n`);
+  assert.deepEqual(parseSha256File(sha1), { digest: expectedDigest, filename: zipFileName });
+
+  const entries = readAndValidateZip(zip1);
+  assert.deepEqual(
+    entries.map((entry) => entry.path),
+    [
+      "LICENSE",
+      "THIRD_PARTY_NOTICES",
+      "assets/mobile-use.png",
+      "mcp.json",
+      "plugin.json",
+      "server/index.mjs",
+      "skills/mobile-use/SKILL.md",
+      "skills/mobile-use/references/screen-recording.md",
+    ],
+  );
+  for (const entry of entries) {
+    assert.equal(entry.flags, 0x0800, `${entry.path}: UTF-8 flag must be set with no encryption or data descriptor.`);
+    assert.ok(entry.method === 0 || entry.method === 8, `${entry.path}: compression method must be STORE or DEFLATE.`);
+    assert.equal(entry.dosTime, 0x0000);
+    assert.equal(entry.dosDate, 0x2821);
+    assert.equal(entry.externalAttrs, (0o100644 << 16) >>> 0);
+    assert.ok(entry.data.length > 0, `${entry.path}: entry must not be empty.`);
+  }
+
+  const verifyOk = spawnSync(process.execPath, [packScript, "--verify", zipPath1], {
+    cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000,
+  });
+  assert.equal(verifyOk.status, 0, `${verifyOk.error ?? ""}\n${verifyOk.stdout}\n${verifyOk.stderr}`);
+
+  const tamperedZip = Buffer.from(zip1);
+  tamperedZip[tamperedZip.length - 1] ^= 0x01;
+  const tamperedZipPath = path.join(outDir2, zipFileName);
+  await writeFile(tamperedZipPath, tamperedZip);
+  const verifyFail = spawnSync(process.execPath, [packScript, "--verify", tamperedZipPath], {
+    cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000,
+  });
+  assert.notEqual(verifyFail.status, 0, "Verification must reject a tampered ZIP archive.");
+  assert.match(verifyFail.stderr, /SHA-256 digest mismatch/);
+});
+
+test("pack-android-plugin.mjs enforces ZIP path safety, CLI validation, and output directory guards", async (t) => {
+  for (const badPath of [
+    "",
+    "/plugin.json",
+    "server/",
+    "server\\index.mjs",
+    "C:/plugin.json",
+    "C:plugin.json",
+    "server//index.mjs",
+    "./plugin.json",
+    "../plugin.json",
+    "server/../plugin.json",
+    "plugin.json\u0000",
+  ]) {
+    assert.throws(() => validateArchiveEntryPath(badPath), `Must reject unsafe archive path: ${JSON.stringify(badPath)}`);
+  }
+
+  assert.throws(
+    () => createDeterministicZip([
+      { path: "plugin.json", data: Buffer.from("{}\n") },
+      { path: "plugin.json", data: Buffer.from("{}\n") },
+    ], { requirePluginRootFiles: false }),
+    /duplicate entry path/,
+  );
+  assert.throws(
+    () => createDeterministicZip([
+      { path: "LICENSE", data: Buffer.from("a") },
+      { path: "license", data: Buffer.from("b") },
+    ], { requirePluginRootFiles: false }),
+    /case-colliding entry path/,
+  );
+  assert.throws(
+    () => createDeterministicZip([
+      { path: "plugin.json", data: Buffer.alloc(0) },
+    ], { requirePluginRootFiles: false }),
+    /must not be empty/,
+  );
+  assert.throws(
+    () => createDeterministicZip([
+      { path: "mobile-use/plugin.json", data: Buffer.from("{}\n") },
+      { path: "mobile-use/mcp.json", data: Buffer.from("{}\n") },
+    ]),
+    /missing required root-level Android plugin files/,
+  );
+
+  // Symlink entries (Unix mode 0o120000) must be rejected when reading a ZIP.
+  const syntheticZip = createDeterministicZip(
+    [{ path: "plugin.json", data: Buffer.from("{}\n") }],
+    { requirePluginRootFiles: false },
+  );
+  const cdOffset = syntheticZip.readUInt32LE(syntheticZip.length - 6);
+  const symlinkZip = Buffer.from(syntheticZip);
+  symlinkZip.writeUInt32LE((0o120777 << 16) >>> 0, cdOffset + 38);
+  assert.throws(() => readAndValidateZip(symlinkZip, { requirePluginRootFiles: false }), /must not contain symlinks/);
+
+  const packScript = path.join(root, "scripts", "pack-android-plugin.mjs");
+  const runPack = (args, expectedError) => {
+    const result = spawnSync(process.execPath, [packScript, ...args], {
+      cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000,
+    });
+    assert.notEqual(result.status, 0, `Expected failure for args: ${args.join(" ")}`);
+    assert.match(result.stderr, expectedError);
+  };
+
+  runPack(["--unknown"], /Unknown argument/);
+  runPack(["--verify", "a.zip", "--out-dir", "dist"], /--verify cannot be combined/);
+  runPack(["--extract-dir", "tmp"], /require --verify/);
+  runPack(["--out-dir", path.join(root, "src")], /protected repository path/);
+  runPack(["--out-dir", path.join(root, "plugins", "mobile-use")], /tracked plugin directory/);
+
+  const tempWork = await mkdtemp(path.join(tmpdir(), "mobile-use pack guards "));
+  t.after(() => rm(tempWork, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const builtDir = path.join(tempWork, "built");
+  const built = spawnSync(
+    process.execPath,
+    [path.join(root, "scripts", "build-plugin.mjs"), "--target", "android-studio", "--out-dir", builtDir],
+    { cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000 },
+  );
+  assert.equal(built.status, 0, `${built.error ?? ""}\n${built.stdout}\n${built.stderr}`);
+
+  runPack(["--source-dir", builtDir, "--out-dir", builtDir], /Refusing to write release archive inside --source-dir/);
+
+  const iosLeakPath = path.join(builtDir, "skills", "mobile-use", "references", "ios-setup.md");
+  await writeFile(iosLeakPath, "WDA\n");
+  runPack(["--source-dir", builtDir, "--out-dir", path.join(tempWork, "out")], /layout mismatch/);
+  await rm(iosLeakPath);
+
+  const licensePath = path.join(builtDir, "LICENSE");
+  const originalLicense = await readFile(licensePath);
+  await writeFile(licensePath, "");
+  runPack(["--source-dir", builtDir, "--out-dir", path.join(tempWork, "out")], /does not contain MIT License/);
+  await writeFile(licensePath, originalLicense);
+
+  const linkPath = path.join(builtDir, "extra-link");
+  await symlink(path.join(builtDir, "assets"), linkPath, "junction");
+  runPack(["--source-dir", builtDir, "--out-dir", path.join(tempWork, "out")], /Unexpected non-file entry|symlinks/);
+  await rm(linkPath, { recursive: true, force: true });
+
+  // Individual output file guards: reject symlinks/non-files, atomically replace existing files without mutating linked targets
+  const packageInfo = await json(path.join(root, "package.json"));
+  const { zipFileName, sha256FileName } = getArchiveFileNames(packageInfo.version);
+  const outputGuardDir = path.join(tempWork, "output-guard");
+  await mkdir(outputGuardDir, { recursive: true });
+  const guardZipPath = path.join(outputGuardDir, zipFileName);
+  const guardShaPath = path.join(outputGuardDir, sha256FileName);
+
+  // Repeated writes over regular output files in the same directory succeed via atomic replacement.
+  for (let pass = 0; pass < 2; pass += 1) {
+    const ok = spawnSync(process.execPath, [packScript, "--source-dir", builtDir, "--out-dir", outputGuardDir], {
+      cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000,
+    });
+    assert.equal(ok.status, 0, `${ok.error ?? ""}\n${ok.stdout}\n${ok.stderr}`);
+  }
+  await rm(guardZipPath);
+  await rm(guardShaPath);
+
+  const protectedFile = path.join(tempWork, "protected-target.txt");
+  await writeFile(protectedFile, "do not overwrite\n");
+
+  const testSymlinkAtOutput = async (targetOutputPath) => {
+    let createdFileSymlink = false;
+    try {
+      await symlink(protectedFile, targetOutputPath, "file");
+      createdFileSymlink = true;
+    } catch (error) {
+      if (error.code !== "EPERM") throw error;
+      await symlink(builtDir, targetOutputPath, "junction");
+    }
+    try {
+      runPack(
+        ["--source-dir", builtDir, "--out-dir", outputGuardDir],
+        /Refusing to overwrite symlink at release output path/,
+      );
+      assert.equal(await readFile(protectedFile, "utf8"), "do not overwrite\n");
+      if (targetOutputPath === guardShaPath) {
+        await assert.rejects(stat(guardZipPath), { code: "ENOENT" });
+      }
+    } finally {
+      await rm(targetOutputPath, { recursive: true, force: true });
+    }
+    return createdFileSymlink;
+  };
+  await testSymlinkAtOutput(guardZipPath);
+  await testSymlinkAtOutput(guardShaPath);
+
+  // Existing directory at an output file path must also be rejected.
+  await mkdir(guardZipPath);
+  runPack(
+    ["--source-dir", builtDir, "--out-dir", outputGuardDir],
+    /Refusing to overwrite non-file entry at release output path/,
+  );
+  await rm(guardZipPath, { recursive: true, force: true });
+
+  // Atomic temp-file replacement must not mutate hard-linked targets in place.
+  const hardLinkedTarget = path.join(tempWork, "hardlinked-target.txt");
+  await writeFile(hardLinkedTarget, "keep hardlink target intact\n");
+  await link(hardLinkedTarget, guardZipPath);
+  await link(hardLinkedTarget, guardShaPath);
+  const replacedHardLink = spawnSync(
+    process.execPath,
+    [packScript, "--source-dir", builtDir, "--out-dir", outputGuardDir],
+    { cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000 },
+  );
+  assert.equal(replacedHardLink.status, 0, `${replacedHardLink.error ?? ""}\n${replacedHardLink.stdout}\n${replacedHardLink.stderr}`);
+  assert.equal(await readFile(hardLinkedTarget, "utf8"), "keep hardlink target intact\n");
+
+  // --verify --extract-dir must reject directories overlapping the archive or checksum inside owned dist/ before cleanup.
+  const distRoot = path.join(root, "dist");
+  await mkdir(distRoot, { recursive: true });
+  const distReleaseDir = await mkdtemp(path.join(distRoot, "pack-guard-release-"));
+  const distShaDir = await mkdtemp(path.join(distRoot, "pack-guard-sha-"));
+  t.after(async () => {
+    await rm(distReleaseDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await rm(distShaDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+
+  const packedInDist = spawnSync(
+    process.execPath,
+    [packScript, "--source-dir", builtDir, "--out-dir", distReleaseDir],
+    { cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000 },
+  );
+  assert.equal(packedInDist.status, 0, `${packedInDist.error ?? ""}\n${packedInDist.stdout}\n${packedInDist.stderr}`);
+
+  const distZipPath = path.join(distReleaseDir, zipFileName);
+  const distShaPath = path.join(distReleaseDir, sha256FileName);
+  const distZipBefore = await readFile(distZipPath);
+  const distShaBefore = await readFile(distShaPath, "utf8");
+
+  runPack(["--verify", distZipPath, "--extract-dir", distReleaseDir], /protected build input path/);
+  assert.equal(Buffer.compare(await readFile(distZipPath), distZipBefore), 0);
+  assert.equal(await readFile(distShaPath, "utf8"), distShaBefore);
+
+  const separateShaPath = path.join(distShaDir, sha256FileName);
+  await writeFile(separateShaPath, distShaBefore, "utf8");
+  runPack(
+    ["--verify", distZipPath, "--sha256", separateShaPath, "--extract-dir", distShaDir],
+    /protected build input path/,
+  );
+  assert.equal(await readFile(separateShaPath, "utf8"), distShaBefore);
+
+  // Extracting into a non-overlapping subdirectory inside dist/ still succeeds and preserves the archive and checksum.
+  const distExtractSubdir = path.join(distReleaseDir, "extracted");
+  const verifySubdir = spawnSync(
+    process.execPath,
+    [packScript, "--verify", distZipPath, "--extract-dir", distExtractSubdir],
+    { cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000 },
+  );
+  assert.equal(verifySubdir.status, 0, `${verifySubdir.error ?? ""}\n${verifySubdir.stdout}\n${verifySubdir.stderr}`);
+  assert.ok((await stat(path.join(distExtractSubdir, "server", "index.mjs"))).isFile());
+  assert.equal(Buffer.compare(await readFile(distZipPath), distZipBefore), 0);
+  assert.equal(await readFile(distShaPath, "utf8"), distShaBefore);
+});
+
+test("extracted Android plugin archive contains only Android files and starts the 12-tool Android MCP server cleanly over stdio", async (t) => {
+  const packageInfo = await json(path.join(root, "package.json"));
+  const externalExtractedDir = process.env.MOBILE_USE_ANDROID_EXTRACTED_DIR;
+  let extractedDir = externalExtractedDir ? path.resolve(externalExtractedDir) : null;
+
+  if (extractedDir) {
+    assert.ok((await stat(extractedDir)).isDirectory(), `MOBILE_USE_ANDROID_EXTRACTED_DIR must exist: ${extractedDir}`);
+  } else {
+    const workDir = await mkdtemp(path.join(tmpdir(), "mobile-use extracted zip "));
+    t.after(() => rm(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+    const zipOutDir = path.join(workDir, "zip-out");
+    extractedDir = path.join(workDir, "extracted");
+
+    const packed = spawnSync(
+      process.execPath,
+      [path.join(root, "scripts", "pack-android-plugin.mjs"), "--out-dir", zipOutDir],
+      { cwd: root, encoding: "utf8", windowsHide: true, timeout: 120_000 },
+    );
+    assert.equal(packed.status, 0, `${packed.error ?? ""}\n${packed.stdout}\n${packed.stderr}`);
+
+    const { zipFileName } = getArchiveFileNames(packageInfo.version);
+    const zipPath = path.join(zipOutDir, zipFileName);
+    extractZipWithPlatformTool(zipPath, extractedDir);
+
+    // Cross-check every file extracted by the platform ZIP tool against our strict reader.
+    const zipEntries = readAndValidateZip(await readFile(zipPath));
+    for (const entry of zipEntries) {
+      const diskBytes = await readFile(path.join(extractedDir, ...entry.path.split("/")));
+      assert.equal(Buffer.compare(diskBytes, entry.data), 0, `Platform-extracted file differs for ${entry.path}.`);
+    }
+  }
+
+  const relativeToRoot = path.relative(root, extractedDir);
+  assert.ok(
+    relativeToRoot.startsWith(`..${path.sep}`) || path.isAbsolute(relativeToRoot),
+    "extracted archive must live outside this checkout so node_modules resolution is isolated",
+  );
+
+  const actualFiles = (await readdir(extractedDir, { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(extractedDir, path.join(entry.parentPath, entry.name)).replace(/\\/g, "/"))
+    .sort();
+  assert.deepEqual(actualFiles, [
+    "LICENSE",
+    "THIRD_PARTY_NOTICES",
+    "assets/mobile-use.png",
+    "mcp.json",
+    "plugin.json",
+    "server/index.mjs",
+    "skills/mobile-use/SKILL.md",
+    "skills/mobile-use/references/screen-recording.md",
+  ]);
+  await assert.rejects(stat(path.join(extractedDir, "skills", "mobile-use", "references", "ios-setup.md")), { code: "ENOENT" });
+  await assert.rejects(stat(path.join(extractedDir, "node_modules")), { code: "ENOENT" });
+
+  const manifest = await json(path.join(extractedDir, "plugin.json"));
+  assert.equal(manifest.name, "mobile-use");
+  assert.equal(manifest.version, packageInfo.version);
+  assert.equal(manifest.license, "MIT");
+  const logoBytes = await readFile(path.join(extractedDir, "assets", "mobile-use.png"));
+  assert.deepEqual(logoBytes.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+
+  for (const relative of [
+    "plugin.json",
+    "mcp.json",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES",
+    "skills/mobile-use/SKILL.md",
+    "skills/mobile-use/references/screen-recording.md",
+  ]) {
+    const text = await readFile(path.join(extractedDir, ...relative.split("/")), "utf8");
+    assert.ok(text.length > 0, `${relative} must not be empty.`);
+    assert.doesNotMatch(text, /\r\n/, `${relative} must use LF line endings.`);
+    assert.doesNotMatch(
+      text,
+      /\biOS\b|\bWDA\b|WebDriverAgent|go-ios|Apple USB|mobile_ios_runtime|ios-setup\.md|\bplist\b|MOBILE_USE_PLATFORM|MOBILE_USE_WDA_URL|MOBILE_USE_IOS_/i,
+      `${relative} must not contain iOS, WDA, or plist references.`,
+    );
+  }
+  const bundle = await readFile(path.join(extractedDir, "server", "index.mjs"), "utf8");
+  assert.ok(bundle.length > 0);
+  assert.doesNotMatch(
+    bundle,
+    /\bplist\b|mobile_ios_runtime|ios-setup\.md|WebDriverAgent|MOBILE_USE_WDA_URL|MOBILE_USE_IOS_|go-ios/i,
+  );
+
+  const mcp = await json(path.join(extractedDir, "mcp.json"));
+  assert.deepEqual(mcp.mcpServers["mobile-use"], {
+    type: "stdio",
+    command: "node",
+    args: ["${PLUGIN_ROOT}/server/index.mjs"],
+    cwd: "${PLUGIN_ROOT}",
+  });
+  const launcherArgs = mcp.mcpServers["mobile-use"].args.map((arg) => arg.replaceAll("${PLUGIN_ROOT}", extractedDir));
+  const launcherCwd = mcp.mcpServers["mobile-use"].cwd.replaceAll("${PLUGIN_ROOT}", extractedDir);
+  const env = {
+    ...getDefaultEnvironment(),
+    MOBILE_USE_ADB_PATH: path.join(extractedDir, missingAdbName),
+    MOBILE_USE_PLATFORM: "ios",
+    MOBILE_USE_WDA_URL: "http://127.0.0.1:8100",
+    MOBILE_USE_IOS_RUNTIME: "managed",
+    MOBILE_USE_IOS_RUNNER_BUNDLE_ID: "example.runner.xctrunner",
+  };
+
+  for (const mode of ["legacy", "auto"]) {
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: launcherArgs,
+      cwd: launcherCwd,
+      env,
+      stderr: "pipe",
+    });
+    let stderr = "";
+    transport.stderr?.on("data", (data) => { stderr += data.toString(); });
+    const client = new Client(
+      { name: "mobile-use-extracted-zip-check", version: "0.1.0" },
+      { versionNegotiation: { mode } },
+    );
+    try {
+      await client.connect(transport);
+      assert.equal(client.getServerVersion()?.name, "mobile-use");
+      assert.equal(client.getServerVersion()?.version, packageInfo.version);
+      const instructions = client.getInstructions() ?? "";
+      assert.match(instructions, /On first use in each session, call mobile_doctor/);
+      assert.doesNotMatch(instructions, /WebDriverAgent|go-ios|MOBILE_USE_WDA_URL|mobile_ios_runtime|MOBILE_USE_PLATFORM|\bplist\b/i);
+      if (mode === "auto") assert.ok(client.getDiscoverResult(), "modern discover negotiation must succeed");
+      if (mode === "legacy") await client.ping();
+
+      const tools = (await client.listTools()).tools;
+      assert.deepEqual(tools.map((tool) => tool.name).sort(), [
+        "mobile_app_management", "mobile_doctor", "mobile_input_text", "mobile_list_devices",
+        "mobile_observe", "mobile_press_key", "mobile_screen_recording", "mobile_select_device",
+        "mobile_start_adb_server", "mobile_swipe", "mobile_tap", "mobile_wake",
+      ]);
+      assert.equal(tools.some((tool) => tool.name === "mobile_ios_runtime"), false);
+
+      const doctor = await client.callTool({ name: "mobile_doctor", arguments: {} });
+      assert.equal(doctor.isError, true);
+      const failure = JSON.parse(doctor.content.find((block) => block.type === "text")?.text ?? "{}");
+      assert.equal(failure.error.code, "ADB_NOT_FOUND");
+      assert.match(stderr, /^mobile-use: ADB_NOT_FOUND\r?\n$/);
+    } finally {
+      await client.close();
+    }
+  }
+
+  const child = spawn(process.execPath, launcherArgs, {
+    cwd: launcherCwd,
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  t.after(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (data) => { stdout += data.toString(); });
+  child.stderr.on("data", (data) => { stderr += data.toString(); });
+  const closed = new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", (code, signal) => resolve({ code, signal }));
+  });
+  child.stdin.end();
+  assert.deepEqual(await closed, { code: 0, signal: null });
+  assert.equal(stdout, "");
+  assert.equal(stderr, "");
 });
