@@ -107,7 +107,12 @@ export class WdaClient {
   }
 
   async probe(signal?: AbortSignal): Promise<WdaProbe> {
-    const status = await this.request("GET", "/status", signal);
+    const [statusResult, infoResult] = await Promise.allSettled([
+      this.request("GET", "/status", signal),
+      this.request("GET", "/wda/device/info", signal),
+    ]);
+    if (statusResult.status === "rejected") throw statusResult.reason;
+    const status = statusResult.value;
     const parsed = z.object({
       ready: z.literal(true),
       os: z.object({ name: z.literal("iOS"), version: z.string().regex(/^\d+\.\d+(?:\.\d+)?$/) }),
@@ -118,7 +123,8 @@ export class WdaClient {
     if (parsed.data.ios?.simulatorVersion !== undefined || Number(parsed.data.os.version.split(".")[0]) < 17) {
       throw wdaFailure("DEVICE_UNSUPPORTED");
     }
-    const info = await this.request("GET", "/wda/device/info", signal);
+    if (infoResult.status === "rejected") throw infoResult.reason;
+    const info = infoResult.value;
     const device = z.object({
       uuid: z.string().uuid(), model: z.string().min(1).max(128), isSimulator: z.literal(false),
     }).safeParse(info.value);
@@ -191,14 +197,20 @@ export class WdaClient {
   }
 
   async screen(sessionId: string, signal?: AbortSignal) {
+    const [screenResult, rotationResult] = await Promise.allSettled([
+      this.command(sessionId, "GET", "/wda/screen", signal),
+      this.command(sessionId, "GET", "/rotation", signal),
+    ]);
+    if (screenResult.status === "rejected") throw screenResult.reason;
+    if (rotationResult.status === "rejected") throw rotationResult.reason;
     const parsed = z.object({
       screenSize: z.object({ width: z.number().positive().max(8192), height: z.number().positive().max(8192) }),
       scale: z.number().positive().max(4),
-    }).safeParse(await this.command(sessionId, "GET", "/wda/screen", signal));
+    }).safeParse(screenResult.value);
     const rotation = z.object({
       x: z.literal(0), y: z.literal(0),
       z: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
-    }).safeParse(await this.command(sessionId, "GET", "/rotation", signal));
+    }).safeParse(rotationResult.value);
     if (!parsed.success || !rotation.success) throw wdaFailure("DISPLAY_STATE_UNAVAILABLE");
     const { screenSize, scale } = parsed.data;
     const width = Math.round(screenSize.width * scale);

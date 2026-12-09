@@ -18,20 +18,31 @@ has not completed hardware or installed-client acceptance; do not advertise iOS
 support as production-ready at this stage.
 
 Implemented and fixture-validated: explicit WDA endpoint selection, observation,
-guarded tap/swipe/text, HOME, foreground/App launch and owned-session cleanup.
-The default managed runtime adds Windows/macOS USB UDID discovery, local USB proxy,
-go-ios userspace developer tunnel, developer-image preparation, explicit signed
-IPA installation, human trust confirmation, XCTest startup and owned cleanup.
-These results do not establish real-device or installed-plugin acceptance.
+guarded tap/swipe/text, HOME/ENTER, wake, foreground/App launch/terminate,
+managed-USB app list/install/uninstall, and owned-session cleanup. The default
+managed runtime adds Windows/macOS USB UDID discovery, local USB proxy, go-ios
+userspace developer tunnel, developer-image preparation, explicit signed IPA
+installation, human trust confirmation, XCTest startup, sanitized failure
+classification (missing Runner, 7-day signing/provisioning expiry, untrusted
+Developer App, locked/automation-mode timeout, Developer Mode disabled), and
+owned cleanup.
 
-Still pending before iOS plugin acceptance:
+Real-device acceptance status:
 
-- Personal-signing/onboarding support, provisioning and signature-renewal handling.
-- Real-device acceptance of managed Runner installation/start/stop, USB forwarding
-  and developer tunnel on both Windows and macOS.
-- Real-device screenshot geometry, native hit testing, cursor behavior, overlays,
-  App transitions, disconnect/cancellation and cleanup acceptance.
-- Installed-client acceptance after the device onboarding experience is ready.
+- **macOS physical iPhone (iOS 18.5)**: end-to-end managed USB lifecycle
+  (`installRunner: true/false`, developer image mount, human trust confirmation,
+  `runwda`, sanitized missing-Runner diagnostics, stop/port-closure cleanup),
+  `wake`, `listApps`, UI observation/gestures/text/ENTER/HOME, and full app
+  install/launch/terminate/reinstall/verify loop have been exercised on real
+  hardware.
+- **Still pending before iOS plugin acceptance**:
+  - Windows real-device hardware acceptance of managed Runner
+    installation/start/stop, Apple USB services forwarding, and userspace tunnel.
+  - Real-device edge-case verification across rotation/landscape, external WDA
+    mode, disconnect/cancellation recovery, and multi-device concurrency.
+  - Personal-signing/onboarding automation (7-day Free Provisioning renewal
+    remains user-performed outside the plugin; runtime errors now guide renewal).
+  - Installed-client acceptance across both macOS and Windows.
 
 This MVP does not build, sign, renew signatures, pair, enable Developer Mode or
 accept developer trust. Development requires a user-prepared, already validated

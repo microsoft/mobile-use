@@ -44,6 +44,13 @@ missing Android ADB never blocks ready iOS endpoints and vice versa):
      endpoint. Stop managed resources explicitly with
      `action: { kind: "stop", runtimeToken }`; stopping retains the installed
      Runner and local pairing/image caches and never disturbs Android sessions.
+   - **Signing expiry & common startup failures**: Personal Apple ID (Free
+     Provisioning) Runner signatures expire after 7 days. If startup fails with
+     signature/provisioning expiry, untrusted Developer App, missing Runner,
+     locked device/automation-mode timeout, or disabled Developer Mode, follow
+     the returned remediation (re-sign & reinstall with `installRunner: true`,
+     trust under Settings > General > VPN & Device Management, unlock the phone,
+     or enable Developer Mode) instead of retrying blindly.
 2. **External user-managed WDA (`MOBILE_USE_WDA_URL`, optionally with `MOBILE_USE_IOS_RUNTIME=external` to disable USB discovery)**:
    - Requires a real unlocked iOS 17+ device with a dedicated user-started WDA
      Runner and local port forwarding, plus `MOBILE_USE_WDA_URL` set to the
