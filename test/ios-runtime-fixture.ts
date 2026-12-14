@@ -35,12 +35,15 @@ export async function runtimeFixture(t: TestContext, options: { directory?: stri
   const directory = options.directory ?? await mkdtemp(join(tmpdir(), "mobile-use-runtime-"));
   const ipaPath = join(directory, "signed.ipa");
   if (options.ipa) await writeFile(ipaPath, "fixture-user-validated-signed-package");
-  const calls: Array<{ kind: "run" | "start"; args: string[]; signal: AbortSignal | undefined; environment?: NodeJS.ProcessEnv }> = [];
+  const calls: Array<{ kind: "run" | "start"; args: string[]; signal: AbortSignal | undefined; logPath?: string; environment?: NodeJS.ProcessEnv }> = [];
+  const usedLogPaths = new Set<string>();
   const events: string[] = [];
   const state = {
     connected: true, running: false, leaveRunnerRunning: false, closeRunnerWithTunnel: false, failImage: false, failInstall: false,
+    failUninstall: false, failAppsList: false,
     failTunnelStop: false, badInfo: false, productVersion: "18.5",
     imageAutoNoMount: false, imageMounted: false, imageListOutput: undefined as string | undefined,
+    installedAppsOutput: "example.demo Demo\nexample.target-app Target App\nexample.runner.xctrunner Runner\n" as string,
     installHook: undefined as (() => Promise<void>) | undefined,
     imageHook: undefined as (() => Promise<void>) | undefined,
     listHook: undefined as (() => Promise<void>) | undefined,
@@ -68,8 +71,12 @@ export async function runtimeFixture(t: TestContext, options: { directory?: stri
     },
   };
   const commands: RuntimeCommands = {
-    async run(_file, args, _timeout, signal, _mutating, _logPath, environment, output) {
-      calls.push({ kind: "run", args, signal, ...(environment ? { environment } : {}) });
+    async run(_file, args, _timeout, signal, _mutating, logPath, environment, output) {
+      if (logPath) {
+        assert.equal(usedLogPaths.has(logPath), false, `log file must not be reused (wx semantics): ${logPath}`);
+        usedLogPaths.add(logPath);
+      }
+      calls.push({ kind: "run", args, signal, ...(logPath ? { logPath } : {}), ...(environment ? { environment } : {}) });
       if (args[0] === "version") return JSON.stringify({ version: "v1.3.2" });
       assert.deepEqual(args.slice(0, 2), ["--udid", IOS_UDID]);
       if (args.includes("info")) return state.badInfo ? "broken JSON" :
@@ -86,12 +93,25 @@ export async function runtimeFixture(t: TestContext, options: { directory?: stri
         if (state.failImage) throw runtimeFailure("IOS_RUNTIME_FAILED", true);
         state.imageMounted = !state.imageAutoNoMount;
       }
+      if (args.includes("apps")) {
+        events.push("apps");
+        if (state.failAppsList) throw runtimeFailure("IOS_RUNTIME_FAILED", false);
+        return state.installedAppsOutput;
+      }
       if (args.includes("install")) {
         events.push("install");
         await state.installHook?.();
         if (state.failInstall) throw runtimeFailure("IOS_RUNTIME_FAILED", true);
       }
-      assert.equal(args.includes("uninstall"), false, "retention policy never uninstalls");
+      if (args.includes("uninstall")) {
+        const uninstallIdx = args.indexOf("uninstall");
+        const bundleId = uninstallIdx >= 0 ? args[uninstallIdx + 1] : undefined;
+        assert.equal(args.includes("--bundleid"), false, "go-ios uninstall expects a positional bundleId");
+        assert.equal(args.length, uninstallIdx + 2, "go-ios uninstall takes one positional bundleId argument");
+        assert.notEqual(bundleId, "example.runner.xctrunner", "retention policy never uninstalls the WDA Runner");
+        events.push("uninstall");
+        if (state.failUninstall) throw runtimeFailure("IOS_RUNTIME_FAILED", true);
+      }
       return "";
     },
     async start(_file, args, _logPath, environment) {

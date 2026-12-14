@@ -47,8 +47,8 @@ export const multiPlatformToolPrompts: Readonly<Record<CoreToolName | "mobile_io
   mobile_wake: {
     title: "Wake device",
     description: joinPrompt([
-      "Android targets only: wake the selected Android phone and dismiss only a verified unsecured lock screen within the user's authorized task without a separate wake approval prompt.",
-      "Requires targetToken without observationId and invalidates that device's prior observations. MANUAL_UNLOCK_REQUIRED requires manual user authentication. Fails with UNSUPPORTED_OPERATION on iOS targets; never attempt WDA unlock.",
+      "Wake the selected Android or iOS device and dismiss only a verified unsecured lock screen within the user's authorized task without a separate wake approval prompt.",
+      "Requires targetToken without observationId and invalidates that device's prior observations. MANUAL_UNLOCK_REQUIRED requires manual user authentication; never enter PINs, passcodes, or biometrics through automation.",
     ]),
   },
   mobile_tap: {
@@ -70,7 +70,7 @@ export const multiPlatformToolPrompts: Readonly<Record<CoreToolName | "mobile_io
     title: "Back / Home / Enter",
     description: joinPrompt([
       "Press one key on the targetToken's device using its latest observationId (<= 120s old, consumed on attempt) and return the next observation in the same screenshot mode.",
-      "Android supports BACK, HOME, and ENTER (require specific authorization before consequential ENTER submissions). iOS supports HOME only and rejects BACK/ENTER; never substitute a guessed swipe for BACK.",
+      "Android supports BACK, HOME, and ENTER (require specific authorization before consequential ENTER submissions). iOS supports HOME and ENTER (only in an unchanged, focused non-password native editor; never use ENTER on iOS to submit credentials, forms, messages, purchases, or permissions) and rejects BACK; never substitute a guessed swipe for BACK.",
     ]),
   },
   mobile_input_text: {
@@ -93,7 +93,7 @@ export const multiPlatformToolPrompts: Readonly<Record<CoreToolName | "mobile_io
     description: joinPrompt([
       "Manage apps on the selected targetToken without screenshots or observationId; mutations invalidate that target's prior observations.",
       "Android supports list, foreground, launch, terminate (requires specific or scoped session consent), install (local .apk, one-action explicit approval), and uninstall (deletes current-user app data, one-action explicit approval) using Android packageName.",
-      "iOS supports foreground and launch only using exact iOS Bundle ID in packageName; list, terminate, install, and uninstall fail explicitly on iOS. Never retry uncertain mutations.",
+      "iOS supports foreground, launch, and terminate (via WDA, requires specific or scoped session consent, protecting the active WDA Runner and SpringBoard; external-WDA targets require MOBILE_USE_IOS_RUNNER_BUNDLE_ID for terminate so the Runner identity can be verified) using exact iOS Bundle ID in packageName, plus managed-USB list, install (local signed .ipa, one-action explicit approval), and uninstall (one-action explicit approval, protecting the active Runner); list/install/uninstall fail with UNSUPPORTED_OPERATION on external-WDA-only targets. Never retry uncertain mutations.",
     ]),
   },
 };

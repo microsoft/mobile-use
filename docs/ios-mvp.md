@@ -18,20 +18,31 @@ has not completed hardware or installed-client acceptance; do not advertise iOS
 support as production-ready at this stage.
 
 Implemented and fixture-validated: explicit WDA endpoint selection, observation,
-guarded tap/swipe/text, HOME, foreground/App launch and owned-session cleanup.
-The default managed runtime adds Windows/macOS USB UDID discovery, local USB proxy,
-go-ios userspace developer tunnel, developer-image preparation, explicit signed
-IPA installation, human trust confirmation, XCTest startup and owned cleanup.
-These results do not establish real-device or installed-plugin acceptance.
+guarded tap/swipe/text, HOME/ENTER, wake, foreground/App launch/terminate,
+managed-USB app list/install/uninstall, and owned-session cleanup. The default
+managed runtime adds Windows/macOS USB UDID discovery, local USB proxy, go-ios
+userspace developer tunnel, developer-image preparation, explicit signed IPA
+installation, human trust confirmation, XCTest startup, sanitized failure
+classification (missing Runner, 7-day signing/provisioning expiry, untrusted
+Developer App, locked/automation-mode timeout, Developer Mode disabled), and
+owned cleanup.
 
-Still pending before iOS plugin acceptance:
+Real-device acceptance status:
 
-- Personal-signing/onboarding support, provisioning and signature-renewal handling.
-- Real-device acceptance of managed Runner installation/start/stop, USB forwarding
-  and developer tunnel on both Windows and macOS.
-- Real-device screenshot geometry, native hit testing, cursor behavior, overlays,
-  App transitions, disconnect/cancellation and cleanup acceptance.
-- Installed-client acceptance after the device onboarding experience is ready.
+- **macOS physical iPhone (iOS 18.5)**: end-to-end managed USB lifecycle
+  (`installRunner: true/false`, developer image mount, human trust confirmation,
+  `runwda`, sanitized missing-Runner diagnostics, stop/port-closure cleanup),
+  `wake`, `listApps`, UI observation/gestures/text/ENTER/HOME, and full app
+  install/launch/terminate/reinstall/verify loop have been exercised on real
+  hardware.
+- **Still pending before iOS plugin acceptance**:
+  - Windows real-device hardware acceptance of managed Runner
+    installation/start/stop, Apple USB services forwarding, and userspace tunnel.
+  - Real-device edge-case verification across rotation/landscape, external WDA
+    mode, disconnect/cancellation recovery, and multi-device concurrency.
+  - Personal-signing/onboarding automation (7-day Free Provisioning renewal
+    remains user-performed outside the plugin; runtime errors now guide renewal).
+  - Installed-client acceptance across both macOS and Windows.
 
 This MVP does not build, sign, renew signatures, pair, enable Developer Mode or
 accept developer trust. Development requires a user-prepared, already validated
@@ -199,8 +210,9 @@ identity or atomic protection against every system overlay.
 | `mobile_tap` | `tap`, stationary one-second `long_press`, or one W3C `double_tap` sequence preserving `delayMs`; no helper `prepare`. |
 | `mobile_swipe` | Screenshot-pixel endpoints inside an unchanged native surface, or explicit complete visual bounds; preserves `durationMs`. |
 | `mobile_input_text` | `type_text` into an unchanged, enabled, visible, focused non-password native editor; Unicode needs no helper. |
-| `mobile_press_key` | `HOME` only. `BACK`/`ENTER` are unsupported; do not guess a back gesture or submit text. |
-| `mobile_app_management` | `foreground` and `launch` only; `packageName` is the exact Bundle ID, including permitted hyphens. |
+| `mobile_press_key` | `HOME` and `ENTER` (`ENTER` requires an unchanged focused non-password native editor and never submits prohibited iOS actions). `BACK` is unsupported; do not guess a back gesture. |
+| `mobile_wake` | Checks `/wda/locked` and unlocks only an unsecured lock screen; passcode/biometric locks return `MANUAL_UNLOCK_REQUIRED`. |
+| `mobile_app_management` | `foreground`, `launch`, and `terminate` over WDA on all iOS targets (`packageName` is the exact Bundle ID, protecting the active Runner and SpringBoard); `list`, `install` (local signed `.ipa`), and `uninstall` on managed USB targets via USB-isolated `go-ios`. |
 
 Prefer eligible `elementRef` taps. Coordinates require screenshot-enabled
 observations; custom-drawn targets need explicit complete bounds, unchanged
@@ -216,13 +228,14 @@ keyboard replacement or submitting. Unlike Android's text helper, WDA cannot
 guarantee insertion at the end. Control characters and line breaks are rejected.
 Never enter credentials or interpret text input as submit authorization.
 
-App launch verifies the requested Bundle ID became foreground without capturing
-a screen. App mutations invalidate observations even on failure. Installed-App
-listing, termination, installation, uninstallation, recording, wake/unlock, ADB
-startup and Android helper preparation return `UNSUPPORTED_OPERATION`; no fallback
-driver, stream, helper or guessed action is used.
-Managed runtime installation is limited to the explicitly configured WDA Runner,
-not general App installation through `mobile_app_management`.
+App launch and termination verify foreground state without capturing a screen.
+App mutations invalidate observations even on failure. Installed-App listing,
+`.ipa` installation, and uninstallation require a managed USB target (and return
+`UNSUPPORTED_OPERATION` on external-WDA-only targets); the active WDA Runner and
+SpringBoard are protected against termination and uninstallation. Recording,
+ADB startup, Android helper preparation, and `BACK` return
+`UNSUPPORTED_OPERATION`; no fallback driver, stream, helper or guessed action is
+used.
 
 ## Cancellation and cleanup
 

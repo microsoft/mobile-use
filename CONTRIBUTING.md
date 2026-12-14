@@ -41,14 +41,17 @@ npm run check
 
 To build both targets locally (`plugins\mobile-use` and gitignored
 `dist\mobile-use-android`), run `npm run build:plugins`; to build only the
-Android-only target, run `npm run build:plugin:android`.
+Android-only target, run `npm run build:plugin:android`; to build and pack the
+deterministic Android-only release archive
+(`dist\mobile-use-android-plugin-<version>.zip` and `.zip.sha256`), run
+`npm run pack:plugin:android`.
 
 `check` typechecks, runs no-phone tests, verifies both build targets without
 rewriting tracked files (`plugins\mobile-use` against a fresh in-memory build
 and `android-studio` built and verified in a temporary directory), and tests
-copied-artifact MCP behavior for both targets.
+copied-artifact and extracted-ZIP MCP behavior for both targets.
 Commit any generated `plugins\mobile-use` changes along with their source
-changes (`dist\mobile-use-android` stays gitignored).
+changes (`dist\` stays gitignored).
 The default Windows CI workflow verifies these checks on Node 22 and 24 and
 retains the Android helper/DEX checks.
 
@@ -56,10 +59,22 @@ The separate `plugin-release.yml` workflow runs on checked-in plugin,
 Android-only entrypoint/prompt, or packaging script/test changes in PRs and
 pushes to main, or through manual dispatch.
 It verifies both targets (`check:plugin`), builds the Android-only artifact
-(`build:plugin:android`), and tests copied-artifact behavior (`test:plugin`) on
-Node 22 and 24; it does not publish a marketplace release. Keep the
+(`build:plugin:android`), packs and verifies the Android-only release ZIP
+(`pack:plugin:android` and `scripts\pack-android-plugin.mjs --verify`), and
+tests copied-artifact and extracted-archive behavior (`test:plugin`) on Node 22
+and 24; it does not publish a GitHub Release or marketplace release. Keep the
 always-running source/helper checks required. Do not make the path-filtered
 release workflow required for every PR.
+
+The `android-plugin-release.yml` workflow publishes the Android-only plugin
+release ZIP and `.sha256` checksum on semver plugin tags (`v<major>.<minor>.<patch>*`,
+excluding iOS `wda-*` tags) and supports `workflow_dispatch` dry-runs without
+publishing a GitHub Release. On tag pushes it verifies the tag matches
+`v<package.json version>`, runs `npm run check`, packs
+`dist\mobile-use-android-plugin-<version>.zip` and `.zip.sha256`, verifies the
+SHA-256 and extracts the archive into an isolated temporary directory to run
+plugin verification tests against the extracted files, and attaches both assets
+to the GitHub Release for that tag from a separate least-privilege upload job.
 
 | Command | Purpose |
 | --- | --- |
@@ -67,10 +82,11 @@ release workflow required for every PR.
 | `npm test` | Compile and run the TypeScript no-phone tests. |
 | `npm run build:plugin` | Regenerate the multi-platform server and licensing files in `plugins\mobile-use` (`awesome-copilot` target), preserving authored manifests, assets, and skills. |
 | `npm run build:plugin:android` | Build the isolated Android-only plugin artifact in gitignored `dist\mobile-use-android` (`android-studio` target). |
+| `npm run pack:plugin:android` | Build/verify the `android-studio` target and emit deterministic gitignored `dist\mobile-use-android-plugin-<version>.zip` (root-level forward-slash entries) and `.zip.sha256`. |
 | `npm run build:plugins` | Build both `plugins\mobile-use` (`awesome-copilot`) and `dist\mobile-use-android` (`android-studio`). |
 | `npm run build:marketplace` | Alias for `build:plugin`; produces the same tracked `plugins\mobile-use` package. |
 | `npm run check:plugin` | Verify both targets without modifying tracked files: compare `plugins\mobile-use` with a fresh in-memory build and build/verify `android-studio` in a temporary directory. |
-| `npm run test:plugin` | Check package consistency, Android-only isolation gates, and copied-artifact MCP behavior for both targets. |
+| `npm run test:plugin` | Check package consistency, Android-only isolation gates, deterministic ZIP packaging, and copied/extracted-artifact MCP behavior for both targets. |
 | `npm run check` | Run typechecking, source tests, dual-target package verification, and plugin tests. |
 | `npm run test:gestures` | Test the Java helper's injection and timing logic with Android stubs; requires a JDK. |
 | `npm run build:gestures` | Rebuild the embedded gesture DEX; requires JDK 21, Android SDK platform 35, and build-tools 35.0.0. |
@@ -88,6 +104,16 @@ release workflow required for every PR.
 - `--check` — run verification without modifying tracked files.
 - `--marketplace` — alias for `--target awesome-copilot` (cannot be combined
   with `--target`).
+
+`scripts\pack-android-plugin.mjs` accepts these CLI flags directly:
+
+- `--out-dir <path>` — write `mobile-use-android-plugin-<version>.zip` and
+  `.zip.sha256` to a validated output directory (defaults to gitignored `dist`).
+- `--source-dir <path>` — pack an existing verified `android-studio` artifact
+  directory instead of rebuilding.
+- `--verify <zip-path>` — verify an archive's companion `.sha256`, ZIP entry
+  safety, root-level layout, and Android-only isolation checks (optionally with
+  `--sha256 <path>` and `--extract-dir <path>`).
 
 Each target artifact includes `plugin.json`, `mcp.json`,
 `assets\mobile-use.png`, `skills\mobile-use\SKILL.md`,
