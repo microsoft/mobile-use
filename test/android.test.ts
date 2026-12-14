@@ -3,7 +3,7 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseDeviceList } from "../src/adb.js";
 import type { InterfaceScopeMap } from "../src/adb.js";
-import { AndroidBackend, decodePng, parseAdbdTcpSockets, parseDisplayState, parseHierarchy, parseKeyguardState, validatePng, validateText } from "../src/android.js";
+import { AndroidBackend, decodePng, parseAdbdTcpSockets, parseDisplayState, parseHierarchy, parseKeyguardState, parsePrimaryPhysicalDisplayId, validatePng, validateText } from "../src/android.js";
 import { MobileUseError } from "../src/errors.js";
 import { actionSchema } from "../src/types.js";
 import { chunk, FakeAdb, displayDiagnostics, editField, hasCode, hierarchy, keyguardPolicy, node, pixelPng, png, procNetTcpFixture, textHash, USB, WIFI } from "./helpers.js";
@@ -487,12 +487,102 @@ test("hierarchy capture forces a remote terminal while PNG capture remains binar
   ]);
 });
 
-test("screenshot drops a text warning that screencap writes before the PNG signature", async () => {
+const MULTI_DISPLAY_WARNING = [
+  "[Warning] Multiple displays were found, but no display id was specified! Defaulting to the first display found, however this default is not guaranteed to be consistent across captures.",
+  "A display ID can be specified with the -d option.",
+  'See "dumpsys SurfaceFlinger --display-id" for valid display IDs.',
+  "",
+].join("\n");
+
+function dumpsysDisplayFixture(primaryUniqueId: string, secondaryUniqueId = "local:4630946894131343490"): string {
+  return [
+    "DISPLAY MANAGER (dumpsys display)",
+    "Logical Displays: size=2",
+    "  Display 0:",
+    "    mDisplayId=0",
+    `    mBaseDisplayInfo=DisplayInfo{"Built-in Screen", displayId 0, real 2520 x 1080, state ON, type INTERNAL, uniqueId "${primaryUniqueId}", app 2520 x 1080}`,
+    "  Display 1:",
+    "    mDisplayId=1",
+    `    mBaseDisplayInfo=DisplayInfo{"Outer Screen", displayId 1, real 2184 x 1968, state OFF, type INTERNAL, uniqueId "${secondaryUniqueId}", app 2184 x 1968}`,
+  ].join("\n");
+}
+
+test("parsePrimaryPhysicalDisplayId extracts mDisplayId=0 local uint64 and rejects missing, ambiguous, or non-local IDs", () => {
+  assert.equal(parsePrimaryPhysicalDisplayId(dumpsysDisplayFixture("local:4630946894131343489")), "4630946894131343489");
+  assert.throws(() => parsePrimaryPhysicalDisplayId("Logical Displays: size=0\n"), hasCode("CAPTURE_UNAVAILABLE"));
+  assert.throws(() => parsePrimaryPhysicalDisplayId(dumpsysDisplayFixture("virtual:com.example:0")), hasCode("CAPTURE_UNAVAILABLE"));
+  const ambiguous = `${dumpsysDisplayFixture("local:4630946894131343489")}\n  Display 0:\n    mDisplayId=0\n    mBaseDisplayInfo=DisplayInfo{"Dup", uniqueId "local:4630946894131343491"}\n`;
+  assert.throws(() => parsePrimaryPhysicalDisplayId(ambiguous), hasCode("CAPTURE_UNAVAILABLE"));
+});
+
+test("multi-display screencap warning resolves primary PhysicalDisplayId and tracks fold/unfold posture changes", async () => {
   const adb = new FakeAdb();
-  const png = adb.image;
-  adb.image = Buffer.concat([Buffer.from("[Warning] Multiple displays were found, but no display id was specified.\n"), png]);
-  const capture = await backend(adb).screenshot();
-  assert.deepEqual(capture.image, png);
+  const coverPng = png(80, 160);
+  const innerPng = png(160, 160);
+  let activePhysicalId = "4630946894131343489";
+  adb.handler = (call) => {
+    const command = call.args.slice(2).join(" ");
+    if (command === "exec-out screencap -p") {
+      return Buffer.concat([Buffer.from(MULTI_DISPLAY_WARNING), png(200, 100)]);
+    }
+    if (command === "shell dumpsys -t 2 display") {
+      return Buffer.from(dumpsysDisplayFixture(`local:${activePhysicalId}`));
+    }
+    if (command === "exec-out screencap -p -d 4630946894131343489") return coverPng;
+    if (command === "exec-out screencap -p -d 4630946894131343490") return innerPng;
+    return undefined;
+  };
+  const android = backend(adb);
+  const first = await android.screenshot();
+  assert.deepEqual(first.image, coverPng);
+  assert.deepEqual(adb.calls.map((call) => call.args.slice(2)), [
+    ["exec-out", "screencap", "-p"],
+    ["shell", "dumpsys", "-t", "2", "display"],
+    ["exec-out", "screencap", "-p", "-d", "4630946894131343489"],
+  ]);
+
+  // Simulate unfold changing mDisplayId=0 to the inner panel's physical ID.
+  activePhysicalId = "4630946894131343490";
+  const second = await android.screenshot();
+  assert.deepEqual(second.image, innerPng);
+  assert.deepEqual(adb.calls.slice(3).map((call) => call.args.slice(2)), [
+    ["shell", "dumpsys", "-t", "2", "display"],
+    ["exec-out", "screencap", "-p", "-d", "4630946894131343490"],
+  ]);
+});
+
+test("multi-display resolution or -d capture failure throws CAPTURE_UNAVAILABLE, while arbitrary prefix bytes still throw INVALID_IMAGE", async () => {
+  const adb = new FakeAdb();
+  const validPng = adb.image;
+  adb.image = Buffer.concat([Buffer.from("random non-warning bytes before png"), validPng]);
+  await assert.rejects(backend(adb).screenshot(), hasCode("INVALID_IMAGE"));
+
+  const unresolvedAdb = new FakeAdb();
+  unresolvedAdb.handler = (call) => {
+    const command = call.args.slice(2).join(" ");
+    if (command === "exec-out screencap -p") return Buffer.concat([Buffer.from(MULTI_DISPLAY_WARNING), validPng]);
+    if (command === "shell dumpsys -t 2 display") return Buffer.from("Logical Displays: size=0\n");
+    return undefined;
+  };
+  await assert.rejects(backend(unresolvedAdb).screenshot(), (error: unknown) => {
+    hasCode("CAPTURE_UNAVAILABLE")(error);
+    assert.match((error as MobileUseError).message, /multi-display/i);
+    return true;
+  });
+
+  const failedCaptureAdb = new FakeAdb();
+  failedCaptureAdb.handler = (call) => {
+    const command = call.args.slice(2).join(" ");
+    if (command === "exec-out screencap -p") return Buffer.concat([Buffer.from(MULTI_DISPLAY_WARNING), validPng]);
+    if (command === "shell dumpsys -t 2 display") return Buffer.from(dumpsysDisplayFixture("local:4630946894131343489"));
+    if (command === "exec-out screencap -p -d 4630946894131343489") return Buffer.from("capture error");
+    return undefined;
+  };
+  await assert.rejects(backend(failedCaptureAdb).screenshot(), (error: unknown) => {
+    hasCode("CAPTURE_UNAVAILABLE")(error);
+    assert.match((error as MobileUseError).message, /multi-display/i);
+    return true;
+  });
 });
 
 test("physical identity and modern wireless evidence are checked on the selected transport", async () => {

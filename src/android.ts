@@ -156,6 +156,9 @@ export function parseKeyguardState(output: string): KeyguardState {
 }
 
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const MAX_UINT64 = 18446744073709551615n;
+const SCREENCAP_MULTI_DISPLAY_WARNING =
+  /^\[Warning\] Multiple displays were found[^\r\n]*\r?\n(?:(?:A display ID [^\r\n]*|See "dumpsys SurfaceFlinger --display-id"[^\r\n]*)\r?\n){0,2}/;
 
 function invalidImage(): never {
   throw new MobileUseError(
@@ -166,6 +169,57 @@ function invalidImage(): never {
   );
 }
 
+function multiDisplayCaptureUnavailable(detail: string): never {
+  throw new MobileUseError(
+    "CAPTURE_UNAVAILABLE",
+    `Multi-display screen capture failed: ${detail}`,
+    "Observe again on an unlocked, non-protected primary display. Hierarchy remains available.",
+    true,
+  );
+}
+
+function hasScreencapMultiDisplayWarning(output: Buffer): boolean {
+  const prefix = output.subarray(0, 1024).toString("latin1");
+  return SCREENCAP_MULTI_DISPLAY_WARNING.test(prefix);
+}
+
+export function parsePrimaryPhysicalDisplayId(output: string): string {
+  const lines = output.replaceAll("\r\n", "\n").split("\n");
+  let inPrimary = false;
+  const found: string[] = [];
+  for (const line of lines) {
+    const displayIdMatch = /^\s*mDisplayId=(\d+)\s*$/.exec(line);
+    if (displayIdMatch) {
+      inPrimary = displayIdMatch[1] === "0";
+      continue;
+    }
+    if (/^\s*Display \d+:/.test(line) || /^\S/.test(line)) {
+      inPrimary = false;
+      continue;
+    }
+    if (!inPrimary) continue;
+    const baseInfoMatch = /^\s*mBaseDisplayInfo=(.*)$/.exec(line);
+    if (!baseInfoMatch) continue;
+    const uniqueIds = [...(baseInfoMatch[1] ?? "").matchAll(/\buniqueId\s+"([^"]+)"/g)].map((m) => m[1] ?? "");
+    if (uniqueIds.length !== 1) {
+      multiDisplayCaptureUnavailable("primary display 0 uniqueId in dumpsys display is missing or ambiguous.");
+    }
+    const localMatch = /^local:(\d+)$/.exec(uniqueIds[0]!);
+    if (!localMatch) {
+      multiDisplayCaptureUnavailable(`primary display 0 uniqueId "${uniqueIds[0]}" is not a local physical display.`);
+    }
+    const physicalId = localMatch[1]!;
+    if (BigInt(physicalId) > MAX_UINT64) {
+      multiDisplayCaptureUnavailable(`primary display 0 physical ID "${physicalId}" is out of range.`);
+    }
+    found.push(physicalId);
+  }
+  if (found.length !== 1) {
+    multiDisplayCaptureUnavailable("primary display 0 physical ID could not be uniquely resolved from dumpsys display.");
+  }
+  return found[0]!;
+}
+
 function readPng(image: Buffer): { width: number; height: number; channels: number; raw: Buffer } {
   if (image.length > 5 * 1024 * 1024) {
     throw new MobileUseError(
@@ -174,7 +228,7 @@ function readPng(image: Buffer): { width: number; height: number; channels: numb
       "Use a simpler non-sensitive screen. The plugin will not change device resolution automatically.",
     );
   }
-  if (!image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) invalidImage();
+  if (!image.subarray(0, 8).equals(PNG_SIGNATURE)) invalidImage();
   let offset = 8;
   let width = 0;
   let height = 0;
@@ -546,6 +600,7 @@ export function parseAdbdTcpSockets(output: string): AdbdTcpSocketSummary {
 export class AndroidBackend {
   private gestureHelperPath: string | undefined;
   private textHelperPath: string | undefined;
+  private multiDisplay = false;
   private readonly recorder = new ScreenRecorder((args, options) => this.command(args, options));
 
   constructor(
@@ -777,12 +832,54 @@ export class AndroidBackend {
     };
   }
 
+  private async capturePrimaryPhysicalDisplay(signal?: AbortSignal): Promise<Screenshot> {
+    let dump: Buffer;
+    try {
+      dump = await this.command(["shell", "dumpsys", "-t", "2", "display"], signal ? { signal } : {});
+    } catch (error) {
+      const failure = publicError(error);
+      if (failure.code === "ADB_FAILED" || failure.code === "ADB_TIMEOUT") {
+        multiDisplayCaptureUnavailable("dumpsys display failed while resolving primary display 0.");
+      }
+      throw error;
+    }
+    const physicalId = parsePrimaryPhysicalDisplayId(dump.toString("utf8"));
+    let image: Buffer;
+    try {
+      image = await this.command(["exec-out", "screencap", "-p", "-d", physicalId], signal ? { signal } : {});
+    } catch (error) {
+      const failure = publicError(error);
+      if (failure.code === "ADB_FAILED" || failure.code === "ADB_TIMEOUT") {
+        multiDisplayCaptureUnavailable(`screencap -d ${physicalId} failed for primary display 0.`);
+      }
+      throw error;
+    }
+    if (!image.subarray(0, 8).equals(PNG_SIGNATURE)) {
+      multiDisplayCaptureUnavailable(`screencap -d ${physicalId} did not return a PNG for primary display 0.`);
+    }
+    try {
+      return { image, ...validatePng(image) };
+    } catch (error) {
+      if (error instanceof MobileUseError && error.code === "INVALID_IMAGE") {
+        multiDisplayCaptureUnavailable(`screencap -d ${physicalId} returned an invalid PNG for primary display 0.`);
+      }
+      throw error;
+    }
+  }
+
   async screenshot(signal?: AbortSignal): Promise<Screenshot> {
+    if (this.multiDisplay) {
+      return this.capturePrimaryPhysicalDisplay(signal);
+    }
     const output = await this.command(["exec-out", "screencap", "-p"], signal ? { signal } : {});
-    // On multi-display devices screencap prints a text warning to stdout before the PNG bytes.
-    const start = output.indexOf(PNG_SIGNATURE);
-    const image = start > 0 ? output.subarray(start) : output;
-    return { image, ...validatePng(image) };
+    if (output.subarray(0, 8).equals(PNG_SIGNATURE)) {
+      return { image: output, ...validatePng(output) };
+    }
+    if (hasScreencapMultiDisplayWarning(output)) {
+      this.multiDisplay = true;
+      return this.capturePrimaryPhysicalDisplay(signal);
+    }
+    return { image: output, ...validatePng(output) };
   }
 
   async hierarchy(signal?: AbortSignal): Promise<Hierarchy> {
