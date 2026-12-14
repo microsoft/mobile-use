@@ -20,6 +20,17 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const artifact = path.join(root, "plugins", "mobile-use");
 const missingAdbName = process.platform === "win32" ? "deliberately-missing-adb.exe" : "deliberately-missing-adb";
 const json = async (file) => JSON.parse(await readFile(file, "utf8"));
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const noticeHeaderPattern = (name, version, license) =>
+  new RegExp(`^=== ${escapeRegExp(name)}@${escapeRegExp(version)} \\(${escapeRegExp(license)}\\) ===$`, "m");
+const readLockedVersions = async () => {
+  const lockfile = await json(path.join(root, "package-lock.json"));
+  return (name) => {
+    const version = lockfile.packages?.[`node_modules/${name}`]?.version;
+    assert.ok(typeof version === "string" && version.length > 0, `Missing locked version for ${name} in package-lock.json.`);
+    return version;
+  };
+};
 
 test("plugin uses matching Agent Plugins 1.0 schemas and a local bundled launcher", async () => {
   const manifest = await json(path.join(artifact, "plugin.json"));
@@ -110,17 +121,24 @@ test("plugin uses matching Agent Plugins 1.0 schemas and a local bundled launche
   assert.match(recordingReference, /status: starting/);
   assert.match(recordingReference, /does not poll startup or recorder exit, retry\s+commands, or reconcile racing results/);
   assert.match(recordingReference, /The AI caller decides when to request\s+status/);
+  const lockedVersion = await readLockedVersions();
+  const mcpCoreVersion = lockedVersion("@modelcontextprotocol/core");
+  const mcpServerVersion = lockedVersion("@modelcontextprotocol/server");
+  const zodVersion = lockedVersion("zod");
+  const nodableEntitiesVersion = lockedVersion("@nodable/entities");
   const notices = await readFile(path.join(artifact, "THIRD_PARTY_NOTICES"), "utf8");
-  assert.match(notices, /@modelcontextprotocol\/server@2\.3\.1/);
-  assert.match(notices, /zod@4\.6\.7/);
-  assert.match(notices, /@nodable\/entities@3\.1\.0/);
+  assert.match(notices, noticeHeaderPattern("@modelcontextprotocol/core", mcpCoreVersion, "Apache-2.0"));
+  assert.match(notices, noticeHeaderPattern("@modelcontextprotocol/server", mcpServerVersion, "Apache-2.0"));
+  assert.match(notices, noticeHeaderPattern("zod", zodVersion, "MIT"));
+  assert.match(notices, noticeHeaderPattern("@nodable/entities", nodableEntitiesVersion, "MIT"));
   assert.match(notices, /Copyright \(c\) 2026 Nodable/);
-  assert.match(notices, /=== @modelcontextprotocol\/core@2\.3\.1 \(Apache-2\.0\) ===/);
-  assert.match(notices, /=== @modelcontextprotocol\/server@2\.3\.1 \(Apache-2\.0\) ===/);
   assert.match(notices, /Apache License/);
-  const fallbackLicense = await readFile(
-    path.join(root, "third_party", "npm-licenses", "@nodable", "entities", "3.1.0", "LICENSE"), "utf8",
+  const bundledNodableLicense = path.join(root, "node_modules", "@nodable", "entities", "LICENSE");
+  const nodableLicensePath = await stat(bundledNodableLicense).then(
+    () => bundledNodableLicense,
+    () => path.join(root, "third_party", "npm-licenses", "@nodable", "entities", nodableEntitiesVersion, "LICENSE"),
   );
+  const fallbackLicense = await readFile(nodableLicensePath, "utf8");
   assert.ok(notices.includes(fallbackLicense.replace(/\r\n/g, "\n")), "Preserve the complete fallback license text in notices.");
 });
 
@@ -143,7 +161,8 @@ test("the artifact includes complete embedded dependency notices using source-on
     { name: "fast-uri", version: "3.1.0", license: "BSD-3-Clause", copyright: "2021-present The Fastify team" },
     { name: "json-schema-traverse", version: "1.0.0", license: "MIT", copyright: "2017 Evgeny Poberezkin" },
   ];
-  const auditRelative = path.join("npm-licenses", "@modelcontextprotocol", "server", "2.3.1");
+  const lockedVersion = await readLockedVersions();
+  const auditRelative = path.join("npm-licenses", "@modelcontextprotocol", "server", lockedVersion("@modelcontextprotocol/server"));
   assert.deepEqual(
     await json(path.join(root, "third_party", auditRelative, "embedded-dependencies.json")),
     dependencies.map(({ name, version, license }) => ({ name, version, license })),
@@ -261,13 +280,23 @@ test("plugin generation preserves authored files and detects stale assets withou
 
   const publishedNotices = await readFile(path.join(published, "THIRD_PARTY_NOTICES"));
   const publishedLicense = await readFile(path.join(published, "LICENSE"));
+  const lockedVersion = await readLockedVersions();
+  const mcpServerVersion = lockedVersion("@modelcontextprotocol/server");
+  const embeddedAudit = await json(
+    path.join(fixture, "third_party", "npm-licenses", "@modelcontextprotocol", "server", mcpServerVersion, "embedded-dependencies.json"),
+  );
+  const ajvVersion = embeddedAudit.find((dep) => dep.name === "ajv")?.version;
+  const fastUriVersion = embeddedAudit.find((dep) => dep.name === "fast-uri")?.version;
+  assert.ok(ajvVersion && fastUriVersion);
   for (const [relative, expectedError] of [
-    [path.join("@modelcontextprotocol", "server", "2.3.1", "embedded-dependencies.json"),
-      /Embedded dependency audit\/provenance missing for @modelcontextprotocol\/server@2\.3\.1/],
-    [path.join("@modelcontextprotocol", "server", "2.3.1", "PROVENANCE"),
-      /Embedded dependency audit\/provenance missing for @modelcontextprotocol\/server@2\.3\.1/],
-    [path.join("ajv", "8.18.0", "LICENSE"), /License\/provenance missing for embedded dependency ajv@8\.18\.0/],
-    [path.join("fast-uri", "3.1.0", "PROVENANCE"), /License\/provenance missing for embedded dependency fast-uri@3\.1\.0/],
+    [path.join("@modelcontextprotocol", "server", mcpServerVersion, "embedded-dependencies.json"),
+      new RegExp(`Embedded dependency audit\\/provenance missing for @modelcontextprotocol\\/server@${escapeRegExp(mcpServerVersion)}`)],
+    [path.join("@modelcontextprotocol", "server", mcpServerVersion, "PROVENANCE"),
+      new RegExp(`Embedded dependency audit\\/provenance missing for @modelcontextprotocol\\/server@${escapeRegExp(mcpServerVersion)}`)],
+    [path.join("ajv", ajvVersion, "LICENSE"),
+      new RegExp(`License\\/provenance missing for embedded dependency ajv@${escapeRegExp(ajvVersion)}`)],
+    [path.join("fast-uri", fastUriVersion, "PROVENANCE"),
+      new RegExp(`License\\/provenance missing for embedded dependency fast-uri@${escapeRegExp(fastUriVersion)}`)],
   ]) {
     const file = path.join(fixture, "third_party", "npm-licenses", relative);
     const original = await readFile(file);
@@ -547,13 +576,21 @@ test("android-studio target builds a complete Android-only plugin artifact isola
   assert.match(license, /MIT License/);
   assert.doesNotMatch(license, /\r\n/);
 
+  const lockedVersion = await readLockedVersions();
+  const mcpServerVersion = lockedVersion("@modelcontextprotocol/server");
+  const embeddedAudit = await json(
+    path.join(root, "third_party", "npm-licenses", "@modelcontextprotocol", "server", mcpServerVersion, "embedded-dependencies.json"),
+  );
+  const ajvVersion = embeddedAudit.find((dep) => dep.name === "ajv")?.version;
+  assert.ok(ajvVersion);
+
   const notices = await readFile(path.join(outDir, "THIRD_PARTY_NOTICES"), "utf8");
   assert.doesNotMatch(notices, /\r\n/);
-  assert.match(notices, /=== @modelcontextprotocol\/core@2\.3\.1 \(Apache-2\.0\) ===/);
-  assert.match(notices, /=== @modelcontextprotocol\/server@2\.3\.1 \(Apache-2\.0\) ===/);
-  assert.match(notices, /=== fast-xml-parser@5\.12\.0 \(MIT\) ===/);
-  assert.match(notices, /=== zod@4\.6\.7 \(MIT\) ===/);
-  assert.match(notices, /=== ajv@8\.18\.0 \(MIT\) ===/);
+  assert.match(notices, noticeHeaderPattern("@modelcontextprotocol/core", lockedVersion("@modelcontextprotocol/core"), "Apache-2.0"));
+  assert.match(notices, noticeHeaderPattern("@modelcontextprotocol/server", mcpServerVersion, "Apache-2.0"));
+  assert.match(notices, noticeHeaderPattern("fast-xml-parser", lockedVersion("fast-xml-parser"), "MIT"));
+  assert.match(notices, noticeHeaderPattern("zod", lockedVersion("zod"), "MIT"));
+  assert.match(notices, noticeHeaderPattern("ajv", ajvVersion, "MIT"));
   assert.doesNotMatch(notices, /\bplist\b|@xmldom\/xmldom|xmlbuilder|go-ios|WebDriverAgent|Apple USB|mobile_ios_runtime|ios-setup\.md/i);
 
   const skill = await readFile(path.join(outDir, "skills", "mobile-use", "SKILL.md"), "utf8");
