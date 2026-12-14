@@ -7,9 +7,15 @@ import type { WdaElement } from "./wda.js";
 const pointerTypes = new Set([
   "XCUIElementTypeButton", "XCUIElementTypeLink", "XCUIElementTypeCell",
   "XCUIElementTypeSwitch", "XCUIElementTypeTextField", "XCUIElementTypeSearchField", "XCUIElementTypeTextView",
+  "XCUIElementTypeTab", "XCUIElementTypeIcon", "XCUIElementTypeCheckBox", "XCUIElementTypeRadioButton",
+  "XCUIElementTypeToggle", "XCUIElementTypeSegmentedControl", "XCUIElementTypeSlider", "XCUIElementTypeStepper",
+  "XCUIElementTypePickerWheel", "XCUIElementTypeMenuItem", "XCUIElementTypePopUpButton", "XCUIElementTypeKey",
 ]);
 const editorTypes = new Set(["XCUIElementTypeTextField", "XCUIElementTypeSearchField", "XCUIElementTypeTextView"]);
-const scrollTypes = new Set(["XCUIElementTypeScrollView", "XCUIElementTypeTable", "XCUIElementTypeCollectionView"]);
+const scrollTypes = new Set([
+  "XCUIElementTypeScrollView", "XCUIElementTypeTable", "XCUIElementTypeCollectionView",
+  "XCUIElementTypeWebView", "XCUIElementTypeOutline",
+]);
 
 export interface IosNode {
   element: Omit<ScreenElement, "ref">;

@@ -500,12 +500,12 @@ test("concurrent Android and iOS targetToken routing, retirement, bounded FIFO, 
   });
   assert.notEqual(homeI.isError, true);
 
-  // Android-only tools fail deterministically on iOS tokens while succeeding on Android tokens
+  // Wake works on both Android and iOS tokens; screen recording remains Android-only
   const wakeA = await client.callTool({ name: "mobile_wake", arguments: { targetToken: tokenA } });
   assert.notEqual(wakeA.isError, true);
   const wakeI = await client.callTool({ name: "mobile_wake", arguments: { targetToken: tokenI } });
-  assert.equal(wakeI.isError, true);
-  assert.equal((payload(wakeI).error as { code?: string })?.code, "UNSUPPORTED_OPERATION");
+  assert.notEqual(wakeI.isError, true);
+  assert.deepEqual(payload(wakeI), { status: "awake-and-unlocked", keyguardDismissed: false });
 
   const recA = await client.callTool({
     name: "mobile_screen_recording",
@@ -541,8 +541,9 @@ test("concurrent Android and iOS targetToken routing, retirement, bounded FIFO, 
     name: "mobile_app_management",
     arguments: { targetToken: tokenI, action: { kind: "list" } },
   });
-  assert.equal(listAppsI.isError, true);
-  assert.equal((payload(listAppsI).error as { code?: string })?.code, "UNSUPPORTED_OPERATION");
+  assert.notEqual(listAppsI.isError, true);
+  assert.equal(payload(listAppsI).platform, "ios");
+  assert.ok(Array.isArray(payload(listAppsI).apps));
 
   // Re-selecting Android retires old Android token (STALE_TARGET) without disturbing active iOS token
   const selectedAndroid2 = payload(await client.callTool({

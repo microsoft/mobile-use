@@ -707,14 +707,40 @@ async function runAndroidStudioTarget({ packageInfo, manifest, mcp, outDir, chec
   console.log(`Built ${path.relative(root, destination) || destination} (${dependencies.size} bundled dependencies).`);
 }
 
-const { check, target, outDir } = parseCliArgs(process.argv.slice(2));
-const packageInfo = await readJson(path.join(root, "package.json"));
-const manifest = await readJson(path.join(pluginRoot, "plugin.json"));
-const mcp = await readJson(path.join(pluginRoot, "mcp.json"));
-
-if (target === "awesome-copilot" || target === "all") {
-  await runAwesomeCopilotTarget({ packageInfo, manifest, mcp, outDir, check });
+async function isDirectExecution(moduleUrl) {
+  if (!process.argv[1]) return false;
+  const entryPath = await resolveCanonicalPath(process.argv[1]);
+  const modulePath = await resolveCanonicalPath(fileURLToPath(moduleUrl));
+  return isSamePath(entryPath, modulePath);
 }
-if (target === "android-studio" || target === "all") {
-  await runAndroidStudioTarget({ packageInfo, manifest, mcp, outDir, check });
+
+export {
+  androidForbiddenBundlePatterns,
+  androidForbiddenCopyPatterns,
+  assertForbiddenAbsent,
+  assertSafeOutDir,
+  defaultAndroidOutDir,
+  isSameOrAncestor,
+  isSamePath,
+  pathsOverlap,
+  pluginRoot,
+  protectedRepoDirectories,
+  resolveCanonicalPath,
+  root,
+  runAndroidStudioTarget,
+  verifyAndroidStudioArtifact,
+};
+
+if (await isDirectExecution(import.meta.url)) {
+  const { check, target, outDir } = parseCliArgs(process.argv.slice(2));
+  const packageInfo = await readJson(path.join(root, "package.json"));
+  const manifest = await readJson(path.join(pluginRoot, "plugin.json"));
+  const mcp = await readJson(path.join(pluginRoot, "mcp.json"));
+
+  if (target === "awesome-copilot" || target === "all") {
+    await runAwesomeCopilotTarget({ packageInfo, manifest, mcp, outDir, check });
+  }
+  if (target === "android-studio" || target === "all") {
+    await runAndroidStudioTarget({ packageInfo, manifest, mcp, outDir, check });
+  }
 }

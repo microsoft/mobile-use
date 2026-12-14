@@ -14,6 +14,7 @@ import type {
   AndroidPlatformDoctor,
   IosAppOperationResult,
   IosForegroundApp,
+  IosInstalledApps,
   IosMobileService,
   IosPlatformDevices,
   IosPlatformDoctor,
@@ -690,8 +691,8 @@ export class MultiPlatformMobileService implements MultiPlatformService {
     });
   }
 
-  listApps(targetToken: string, signal?: AbortSignal): Promise<InstalledApps> {
-    return this.routeByToken(targetToken, signal, {
+  listApps(targetToken: string, signal?: AbortSignal): Promise<InstalledApps | IosInstalledApps> {
+    return this.routeByToken<InstalledApps | IosInstalledApps>(targetToken, signal, {
       android: () => this.androidService.listApps(targetToken, signal),
       ios: () => this.iosService.listApps(targetToken, signal),
     });
@@ -715,22 +716,34 @@ export class MultiPlatformMobileService implements MultiPlatformService {
     });
   }
 
-  terminateApp(targetToken: string, packageName: string, signal?: AbortSignal): Promise<AppOperationResult> {
-    return this.routeByToken(targetToken, signal, {
+  terminateApp(
+    targetToken: string,
+    packageName: string,
+    signal?: AbortSignal,
+  ): Promise<AppOperationResult | IosAppOperationResult> {
+    return this.routeByToken<AppOperationResult | IosAppOperationResult>(targetToken, signal, {
       android: () => this.androidService.terminateApp(targetToken, packageName, signal),
       ios: () => this.iosService.terminateApp(targetToken, packageName, signal),
     });
   }
 
-  installApp(targetToken: string, filePath: string, signal?: AbortSignal): Promise<AppOperationResult> {
-    return this.routeByToken(targetToken, signal, {
+  installApp(
+    targetToken: string,
+    filePath: string,
+    signal?: AbortSignal,
+  ): Promise<AppOperationResult | IosAppOperationResult> {
+    return this.routeByToken<AppOperationResult | IosAppOperationResult>(targetToken, signal, {
       android: () => this.androidService.installApp(targetToken, filePath, signal),
       ios: () => this.iosService.installApp(targetToken, filePath, signal),
     });
   }
 
-  uninstallApp(targetToken: string, packageName: string, signal?: AbortSignal): Promise<AppOperationResult> {
-    return this.routeByToken(targetToken, signal, {
+  uninstallApp(
+    targetToken: string,
+    packageName: string,
+    signal?: AbortSignal,
+  ): Promise<AppOperationResult | IosAppOperationResult> {
+    return this.routeByToken<AppOperationResult | IosAppOperationResult>(targetToken, signal, {
       android: () => this.androidService.uninstallApp(targetToken, packageName, signal),
       ios: () => this.iosService.uninstallApp(targetToken, packageName, signal),
     });

@@ -14,6 +14,7 @@
     "test": "npm run build:tests && node --test .test-build/test/*.test.js",
     "build:plugin": "node scripts/build-plugin.mjs",
     "build:plugin:android": "node scripts/build-plugin.mjs --target android-studio",
+    "pack:plugin:android": "node scripts/pack-android-plugin.mjs",
     "build:plugins": "node scripts/build-plugin.mjs --target all",
     "build:marketplace": "node scripts/build-plugin.mjs",
     "check:plugin": "node scripts/build-plugin.mjs --check",

@@ -11543,10 +11543,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path5) {
-  if (!path5)
+function getElementAtPath(obj, path6) {
+  if (!path6)
     return obj;
-  return path5.reduce((acc, key) => acc?.[key], obj);
+  return path6.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -11886,11 +11886,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path5, issues) {
+function prefixIssues(path6, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path5);
+    iss.path.unshift(path6);
     return iss;
   });
 }
@@ -12352,16 +12352,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path5 = []) => {
+  const processError = (error63, path6 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path5, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path6, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
       } else {
-        const fullpath = [...path5, ...issue2.path];
+        const fullpath = [...path6, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -12400,17 +12400,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result2 = { errors: [] };
-  const processError = (error63, path5 = []) => {
+  const processError = (error63, path6 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path5, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path6, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
       } else {
-        const fullpath = [...path5, ...issue2.path];
+        const fullpath = [...path6, ...issue2.path];
         if (fullpath.length === 0) {
           result2.errors.push(mapper(issue2));
           continue;
@@ -12449,8 +12449,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path5 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path5) {
+  const path6 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path6) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -29588,13 +29588,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path5 = ref.slice(1).split("/").filter(Boolean);
-  if (path5.length === 0) {
+  const path6 = ref.slice(1).split("/").filter(Boolean);
+  if (path6.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path5[0] === defsKey) {
-    const key = path5[1] === void 0 ? void 0 : decodeJSONPointerSegment(path5[1]);
+  if (path6[0] === defsKey) {
+    const key = path6[1] === void 0 ? void 0 : decodeJSONPointerSegment(path6[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -34020,9 +34020,9 @@ var rev2026Codec = {
     });
     const parsed = buildSchemas2026().RequestMetaEnvelopeSchema.safeParse(meta3);
     if (!parsed.success) for (const issue2 of parsed.error.issues) {
-      const path5 = issue2.path.map(String);
-      const key = path5.length > 0 ? path5.join(".") : "_meta";
-      if (path5.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
+      const path6 = issue2.path.map(String);
+      const key = path6.length > 0 ? path6.join(".") : "_meta";
+      if (path6.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
       issues.push({
         key,
         problem: issue2.message
@@ -34349,29 +34349,29 @@ var PERMITTED_X_MCP_HEADER_TYPES = /* @__PURE__ */ new Set([
 function scanXMcpHeaderDeclarations(inputSchema) {
   const declarations = [];
   const seenLower = /* @__PURE__ */ new Map();
-  const visit2 = (node2, path5, reachable) => {
+  const visit2 = (node2, path6, reachable) => {
     if (node2 === null || typeof node2 !== "object") return void 0;
     const schema = node2;
     if (X_MCP_HEADER_KEY in schema) {
-      if (!reachable || path5.length === 0) return `${pathName(path5)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
+      if (!reachable || path6.length === 0) return `${pathName(path6)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
       const raw = schema[X_MCP_HEADER_KEY];
-      if (typeof raw !== "string" || raw.length === 0) return `${pathName(path5)}: x-mcp-header MUST be a non-empty string`;
-      if (!RFC9110_TOKEN.test(raw)) return `${pathName(path5)}: x-mcp-header '${raw}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
+      if (typeof raw !== "string" || raw.length === 0) return `${pathName(path6)}: x-mcp-header MUST be a non-empty string`;
+      if (!RFC9110_TOKEN.test(raw)) return `${pathName(path6)}: x-mcp-header '${raw}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
       const type = typeof schema.type === "string" ? schema.type : void 0;
-      if (type === void 0 || !PERMITTED_X_MCP_HEADER_TYPES.has(type)) return `${pathName(path5)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
+      if (type === void 0 || !PERMITTED_X_MCP_HEADER_TYPES.has(type)) return `${pathName(path6)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
       const lower = raw.toLowerCase();
       const prior = seenLower.get(lower);
       if (prior !== void 0) return `x-mcp-header '${raw}' is not case-insensitively unique (also declared as '${prior}')`;
       seenLower.set(lower, raw);
       declarations.push({
-        path: path5,
+        path: path6,
         headerName: raw,
         type
       });
     }
     const properties = schema.properties;
     if (properties !== null && typeof properties === "object") for (const [key, child] of Object.entries(properties)) {
-      const fault$1 = visit2(child, [...path5, key], reachable);
+      const fault$1 = visit2(child, [...path6, key], reachable);
       if (fault$1 !== void 0) return fault$1;
     }
     for (const k of NON_REACHABLE_SUBSCHEMA_KEYWORDS) {
@@ -34379,7 +34379,7 @@ function scanXMcpHeaderDeclarations(inputSchema) {
       if (sub === void 0) continue;
       const branches = Array.isArray(sub) ? sub : sub !== null && typeof sub === "object" && OBJECT_VALUED_SUBSCHEMA_KEYWORDS.has(k) ? Object.values(sub) : [sub];
       for (const branch of branches) {
-        const fault$1 = visit2(branch, [...path5, `<${k}>`], false);
+        const fault$1 = visit2(branch, [...path6, `<${k}>`], false);
         if (fault$1 !== void 0) return fault$1;
       }
     }
@@ -34419,8 +34419,8 @@ var OBJECT_VALUED_SUBSCHEMA_KEYWORDS = /* @__PURE__ */ new Set([
   "$defs",
   "definitions"
 ]);
-function pathName(path5) {
-  return path5.length === 0 ? "<root>" : path5.join(".");
+function pathName(path6) {
+  return path6.length === 0 ? "<root>" : path6.join(".");
 }
 var HEADER_MISMATCH_ERROR_CODE = -32020;
 var INBOUND_VALIDATION_LADDER = [
@@ -34709,7 +34709,7 @@ var PROPERTY_KEYS_BY_TYPE = {
   array: shapeKeys([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
 };
 var SUPPORTED_STRING_FORMATS = new Set(StringSchemaSchema.shape.format.unwrap().options);
-function walkProperty(node2, path5, vendor, unsupported2) {
+function walkProperty(node2, path6, vendor, unsupported) {
   if (!isJsonObject(node2)) return node2;
   const allowedKeys = typeof node2.type === "string" && Object.hasOwn(PROPERTY_KEYS_BY_TYPE, node2.type) ? PROPERTY_KEYS_BY_TYPE[node2.type] : void 0;
   if (allowedKeys === void 0) return node2;
@@ -34717,17 +34717,17 @@ function walkProperty(node2, path5, vendor, unsupported2) {
   for (const [key, value] of Object.entries(node2)) if (allowedKeys.has(key) || isAnnotationOnlyJsonSchemaKeyword(key)) pruned[key] = value;
   else if (key === "pattern" && node2.type === "string" && typeof node2.format === "string") {
     if (!SUPPORTED_STRING_FORMATS.has(node2.format)) pruned[key] = value;
-    else if (typeof value !== "string" || !isLibraryFormatPattern(node2.format, value, vendor)) unsupported2.push(`${path5}.${key}`);
-  } else unsupported2.push(`${path5}.${key}`);
+    else if (typeof value !== "string" || !isLibraryFormatPattern(node2.format, value, vendor)) unsupported.push(`${path6}.${key}`);
+  } else unsupported.push(`${path6}.${key}`);
   return pruned;
 }
 function walkRequestedSchema(converted, vendor) {
   const pruned = {};
-  const unsupported2 = [];
-  for (const [key, value] of Object.entries(converted)) if (key === "properties" && isJsonObject(value)) pruned[key] = Object.fromEntries(Object.entries(value).map(([name, node2]) => [name, walkProperty(node2, `properties.${name}`, vendor, unsupported2)]));
+  const unsupported = [];
+  for (const [key, value] of Object.entries(converted)) if (key === "properties" && isJsonObject(value)) pruned[key] = Object.fromEntries(Object.entries(value).map(([name, node2]) => [name, walkProperty(node2, `properties.${name}`, vendor, unsupported)]));
   else if (ROOT_KEYS.has(key)) pruned[key] = value;
-  else if (!isAnnotationOnlyJsonSchemaKeyword(key)) unsupported2.push(key);
-  if (unsupported2.length > 0) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${unsupported2.join(", ")}`);
+  else if (!isAnnotationOnlyJsonSchemaKeyword(key)) unsupported.push(key);
+  if (unsupported.length > 0) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${unsupported.join(", ")}`);
   return pruned;
 }
 function describeUnsupportedProperties(pruned, fallback) {
@@ -34735,11 +34735,11 @@ function describeUnsupportedProperties(pruned, fallback) {
   const offenders = Object.entries(pruned.properties).filter(([, node2]) => !parseSchema(PrimitiveSchemaDefinitionSchema, node2).success).map(([name]) => `properties.${name}`);
   return offenders.length > 0 ? offenders.join(", ") : fallback;
 }
-function findDroppedConstraintPaths(original, parsed, path5 = "") {
-  if (Array.isArray(original) && Array.isArray(parsed)) return original.flatMap((item, index) => findDroppedConstraintPaths(item, parsed[index], `${path5}[${index}]`));
+function findDroppedConstraintPaths(original, parsed, path6 = "") {
+  if (Array.isArray(original) && Array.isArray(parsed)) return original.flatMap((item, index) => findDroppedConstraintPaths(item, parsed[index], `${path6}[${index}]`));
   if (!isJsonObject(original) || !isJsonObject(parsed)) return [];
   return Object.entries(original).flatMap(([key, value]) => {
-    const childPath = path5 ? `${path5}.${key}` : key;
+    const childPath = path6 ? `${path6}.${key}` : key;
     if (!Object.prototype.hasOwnProperty.call(parsed, key)) return isAnnotationOnlyJsonSchemaKeyword(key) ? [] : [childPath];
     return findDroppedConstraintPaths(value, parsed[key], childPath);
   });
@@ -36424,9 +36424,9 @@ var require_codegen = /* @__PURE__ */ __commonJSMin(((exports2) => {
       const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
       return `${varKind} ${this.name}${rhs};` + _n;
     }
-    optimizeNames(names, constants3) {
+    optimizeNames(names, constants4) {
       if (!names[this.name.str]) return;
-      if (this.rhs) this.rhs = optimizeExpr(this.rhs, names, constants3);
+      if (this.rhs) this.rhs = optimizeExpr(this.rhs, names, constants4);
       return this;
     }
     get names() {
@@ -36443,9 +36443,9 @@ var require_codegen = /* @__PURE__ */ __commonJSMin(((exports2) => {
     render({ _n }) {
       return `${this.lhs} = ${this.rhs};` + _n;
     }
-    optimizeNames(names, constants3) {
+    optimizeNames(names, constants4) {
       if (this.lhs instanceof code_1.Name && !names[this.lhs.str] && !this.sideEffects) return;
-      this.rhs = optimizeExpr(this.rhs, names, constants3);
+      this.rhs = optimizeExpr(this.rhs, names, constants4);
       return this;
     }
     get names() {
@@ -36504,8 +36504,8 @@ var require_codegen = /* @__PURE__ */ __commonJSMin(((exports2) => {
     optimizeNodes() {
       return `${this.code}` ? this : void 0;
     }
-    optimizeNames(names, constants3) {
-      this.code = optimizeExpr(this.code, names, constants3);
+    optimizeNames(names, constants4) {
+      this.code = optimizeExpr(this.code, names, constants4);
       return this;
     }
     get names() {
@@ -36531,12 +36531,12 @@ var require_codegen = /* @__PURE__ */ __commonJSMin(((exports2) => {
       }
       return nodes.length > 0 ? this : void 0;
     }
-    optimizeNames(names, constants3) {
+    optimizeNames(names, constants4) {
       const { nodes } = this;
       let i = nodes.length;
       while (i--) {
         const n = nodes[i];
-        if (n.optimizeNames(names, constants3)) continue;
+        if (n.optimizeNames(names, constants4)) continue;
         subtractNames(names, n.names);
         nodes.splice(i, 1);
       }
@@ -36583,11 +36583,11 @@ var require_codegen = /* @__PURE__ */ __commonJSMin(((exports2) => {
       if (cond === false || !this.nodes.length) return void 0;
       return this;
     }
-    optimizeNames(names, constants3) {
+    optimizeNames(names, constants4) {
       var _a3;
-      this.else = (_a3 = this.else) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants3);
-      if (!(super.optimizeNames(names, constants3) || this.else)) return;
-      this.condition = optimizeExpr(this.condition, names, constants3);
+      this.else = (_a3 = this.else) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants4);
+      if (!(super.optimizeNames(names, constants4) || this.else)) return;
+      this.condition = optimizeExpr(this.condition, names, constants4);
       return this;
     }
     get names() {
@@ -36609,9 +36609,9 @@ var require_codegen = /* @__PURE__ */ __commonJSMin(((exports2) => {
     render(opts) {
       return `for(${this.iteration})` + super.render(opts);
     }
-    optimizeNames(names, constants3) {
-      if (!super.optimizeNames(names, constants3)) return;
-      this.iteration = optimizeExpr(this.iteration, names, constants3);
+    optimizeNames(names, constants4) {
+      if (!super.optimizeNames(names, constants4)) return;
+      this.iteration = optimizeExpr(this.iteration, names, constants4);
       return this;
     }
     get names() {
@@ -36646,9 +36646,9 @@ var require_codegen = /* @__PURE__ */ __commonJSMin(((exports2) => {
     render(opts) {
       return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
     }
-    optimizeNames(names, constants3) {
-      if (!super.optimizeNames(names, constants3)) return;
-      this.iterable = optimizeExpr(this.iterable, names, constants3);
+    optimizeNames(names, constants4) {
+      if (!super.optimizeNames(names, constants4)) return;
+      this.iterable = optimizeExpr(this.iterable, names, constants4);
       return this;
     }
     get names() {
@@ -36687,11 +36687,11 @@ var require_codegen = /* @__PURE__ */ __commonJSMin(((exports2) => {
       (_b = this.finally) === null || _b === void 0 || _b.optimizeNodes();
       return this;
     }
-    optimizeNames(names, constants3) {
+    optimizeNames(names, constants4) {
       var _a3, _b;
-      super.optimizeNames(names, constants3);
-      (_a3 = this.catch) === null || _a3 === void 0 || _a3.optimizeNames(names, constants3);
-      (_b = this.finally) === null || _b === void 0 || _b.optimizeNames(names, constants3);
+      super.optimizeNames(names, constants4);
+      (_a3 = this.catch) === null || _a3 === void 0 || _a3.optimizeNames(names, constants4);
+      (_b = this.finally) === null || _b === void 0 || _b.optimizeNames(names, constants4);
       return this;
     }
     get names() {
@@ -36940,7 +36940,7 @@ var require_codegen = /* @__PURE__ */ __commonJSMin(((exports2) => {
   function addExprNames(names, from) {
     return from instanceof code_1._CodeOrName ? addNames(names, from.names) : names;
   }
-  function optimizeExpr(expr, names, constants3) {
+  function optimizeExpr(expr, names, constants4) {
     if (expr instanceof code_1.Name) return replaceName(expr);
     if (!canOptimize(expr)) return expr;
     return new code_1._Code(expr._items.reduce((items, c) => {
@@ -36950,13 +36950,13 @@ var require_codegen = /* @__PURE__ */ __commonJSMin(((exports2) => {
       return items;
     }, []));
     function replaceName(n) {
-      const c = constants3[n.str];
+      const c = constants4[n.str];
       if (c === void 0 || names[n.str] !== 1) return n;
       delete names[n.str];
       return c;
     }
     function canOptimize(e) {
-      return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants3[c.str] !== void 0);
+      return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants4[c.str] !== void 0);
     }
   }
   function subtractNames(names, from) {
@@ -38827,8 +38827,8 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
     for (let i = 0; i < str.length; i++) if (str[i] === token) ind++;
     return ind;
   }
-  function removeDotSegments(path5) {
-    let input2 = path5;
+  function removeDotSegments(path6) {
+    let input2 = path6;
     const output2 = [];
     let nextSlash = -1;
     let len = 0;
@@ -38981,8 +38981,8 @@ var require_schemes = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
       wsComponent.secure = void 0;
     }
     if (wsComponent.resourceName) {
-      const [path5, query] = wsComponent.resourceName.split("?");
-      wsComponent.path = path5 && path5 !== "/" ? path5 : void 0;
+      const [path6, query] = wsComponent.resourceName.split("?");
+      wsComponent.path = path6 && path6 !== "/" ? path6 : void 0;
       wsComponent.query = query;
       wsComponent.resourceName = void 0;
     }
@@ -47356,16 +47356,16 @@ var MatcherView = class {
    * @returns {string|undefined}
    */
   getCurrentTag() {
-    const path5 = this._matcher.path;
-    return path5.length > 0 ? path5[path5.length - 1].tag : void 0;
+    const path6 = this._matcher.path;
+    return path6.length > 0 ? path6[path6.length - 1].tag : void 0;
   }
   /**
    * Get current namespace.
    * @returns {string|undefined}
    */
   getCurrentNamespace() {
-    const path5 = this._matcher.path;
-    return path5.length > 0 ? path5[path5.length - 1].namespace : void 0;
+    const path6 = this._matcher.path;
+    return path6.length > 0 ? path6[path6.length - 1].namespace : void 0;
   }
   /**
    * Get current node's attribute value.
@@ -47373,9 +47373,9 @@ var MatcherView = class {
    * @returns {*}
    */
   getAttrValue(attrName) {
-    const path5 = this._matcher.path;
-    if (path5.length === 0) return void 0;
-    return path5[path5.length - 1].values?.[attrName];
+    const path6 = this._matcher.path;
+    if (path6.length === 0) return void 0;
+    return path6[path6.length - 1].values?.[attrName];
   }
   /**
    * Check if current node has an attribute.
@@ -47383,9 +47383,9 @@ var MatcherView = class {
    * @returns {boolean}
    */
   hasAttr(attrName) {
-    const path5 = this._matcher.path;
-    if (path5.length === 0) return false;
-    const current = path5[path5.length - 1];
+    const path6 = this._matcher.path;
+    if (path6.length === 0) return false;
+    const current = path6[path6.length - 1];
     return current.values !== void 0 && attrName in current.values;
   }
   /**
@@ -47411,18 +47411,18 @@ var MatcherView = class {
    * @returns {number}
    */
   getPosition() {
-    const path5 = this._matcher.path;
-    if (path5.length === 0) return -1;
-    return path5[path5.length - 1].position ?? 0;
+    const path6 = this._matcher.path;
+    if (path6.length === 0) return -1;
+    return path6[path6.length - 1].position ?? 0;
   }
   /**
    * Get current node's repeat counter (occurrence count of this tag name).
    * @returns {number}
    */
   getCounter() {
-    const path5 = this._matcher.path;
-    if (path5.length === 0) return -1;
-    return path5[path5.length - 1].counter ?? 0;
+    const path6 = this._matcher.path;
+    if (path6.length === 0) return -1;
+    return path6[path6.length - 1].counter ?? 0;
   }
   /**
    * Get current node's sibling index (alias for getPosition).
@@ -53393,6 +53393,398 @@ function setupForIosDevices(devices, defaultManaged = false) {
   return defaultManaged ? managedIosSetup : iosSetup;
 }
 
+// src/ios/apps.ts
+import { access as access2, constants as constants3, lstat as lstat3, realpath as realpath3 } from "node:fs/promises";
+import path5 from "node:path";
+
+// src/ios/wda.ts
+var sessionIdSchema = external_exports.string().regex(/^[A-Za-z0-9-]{1,128}$/);
+var iosBundleIdSchema = external_exports.string().max(255).regex(/^[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9][A-Za-z0-9-]*)+$/);
+var envelopeSchema = external_exports.object({
+  sessionId: sessionIdSchema.nullable(),
+  value: external_exports.unknown(),
+  status: external_exports.number().optional()
+});
+var rectSchema = external_exports.object({
+  x: external_exports.number().finite(),
+  y: external_exports.number().finite(),
+  width: external_exports.number().finite().nonnegative(),
+  height: external_exports.number().finite().nonnegative()
+});
+var stringAttribute = external_exports.string().max(4096).nullable();
+var elementSchema = external_exports.object({
+  "element-6066-11e4-a52e-4f735466cecf": sessionIdSchema,
+  type: external_exports.string().regex(/^XCUIElementType[A-Za-z]+$/),
+  rect: rectSchema,
+  enabled: external_exports.boolean(),
+  displayed: external_exports.boolean(),
+  label: stringAttribute,
+  "attribute/name": stringAttribute,
+  "attribute/value": stringAttribute
+});
+function wdaFailure(code, actionMayHaveRun = false) {
+  return new MobileUseError(
+    code,
+    "The iOS/WDA operation could not be verified.",
+    "Check the dedicated Runner and local forwarding yourself. Reselect explicitly after connection loss; never replay uncertain input.",
+    false,
+    actionMayHaveRun
+  );
+}
+function readWdaUrl(value) {
+  if (!value) throw wdaFailure("WDA_CONFIG_INVALID");
+  let url2;
+  try {
+    url2 = new URL(value);
+  } catch {
+    throw wdaFailure("WDA_CONFIG_INVALID");
+  }
+  if (url2.protocol !== "http:" || url2.hostname !== "127.0.0.1" || !url2.port || url2.pathname !== "/" || url2.username || url2.password || url2.search || url2.hash) {
+    throw wdaFailure("WDA_CONFIG_INVALID");
+  }
+  return url2.origin;
+}
+var WdaClient = class {
+  constructor(url2, timeoutMs = 1e4) {
+    this.url = url2;
+    this.timeoutMs = timeoutMs;
+    readWdaUrl(url2);
+  }
+  url;
+  timeoutMs;
+  async request(method, path6, signal, body, mutating = false, expectedSession) {
+    checkCancelled(signal);
+    try {
+      const response = await fetch(`${this.url}${path6}`, {
+        method,
+        redirect: "error",
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs),
+        headers: { "Content-Type": "application/json" },
+        ...body === void 0 ? {} : { body: JSON.stringify(body) }
+      });
+      const reader = response.body?.getReader();
+      if (!reader) throw wdaFailure("WDA_RESPONSE_INVALID", mutating);
+      const chunks = [];
+      let length = 0;
+      try {
+        while (true) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          if ((length += chunk.value.length) > 24 * 1024 * 1024) throw wdaFailure("WDA_RESPONSE_INVALID", mutating);
+          chunks.push(Buffer.from(chunk.value));
+        }
+      } finally {
+        await reader.cancel();
+      }
+      const parsed = envelopeSchema.safeParse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      if (!parsed.success || parsed.data.value === void 0) throw wdaFailure("WDA_RESPONSE_INVALID", mutating);
+      if (expectedSession && parsed.data.sessionId !== expectedSession) throw wdaFailure("TRANSPORT_LOST", mutating);
+      if (!response.ok || parsed.data.status !== void 0 && parsed.data.status !== 0 || isRecord(parsed.data.value) && typeof parsed.data.value.error === "string") {
+        const error62 = isRecord(parsed.data.value) ? parsed.data.value.error : void 0;
+        throw wdaFailure(error62 === "invalid session id" ? "TRANSPORT_LOST" : error62 === "no such element" || error62 === "stale element reference" ? "ELEMENT_CHANGED" : "WDA_COMMAND_FAILED", mutating);
+      }
+      return parsed.data;
+    } catch (error62) {
+      if (error62 instanceof MobileUseError) throw error62;
+      throw wdaFailure(signal?.aborted ? "CANCELLED" : "WDA_UNAVAILABLE", mutating);
+    }
+  }
+  async probe(signal) {
+    const [statusResult, infoResult] = await Promise.allSettled([
+      this.request("GET", "/status", signal),
+      this.request("GET", "/wda/device/info", signal)
+    ]);
+    if (statusResult.status === "rejected") throw statusResult.reason;
+    const status = statusResult.value;
+    const parsed = external_exports.object({
+      ready: external_exports.literal(true),
+      os: external_exports.object({ name: external_exports.literal("iOS"), version: external_exports.string().regex(/^\d+\.\d+(?:\.\d+)?$/) }),
+      build: external_exports.object({ time: external_exports.string().min(1), productBundleIdentifier: external_exports.string().min(1) }),
+      ios: external_exports.object({ simulatorVersion: external_exports.unknown().optional() }).optional()
+    }).safeParse(status.value);
+    if (!parsed.success) throw wdaFailure("WDA_RESPONSE_INVALID");
+    if (parsed.data.ios?.simulatorVersion !== void 0 || Number(parsed.data.os.version.split(".")[0]) < 17) {
+      throw wdaFailure("DEVICE_UNSUPPORTED");
+    }
+    if (infoResult.status === "rejected") throw infoResult.reason;
+    const info = infoResult.value;
+    const device = external_exports.object({
+      uuid: external_exports.string().uuid(),
+      model: external_exports.string().min(1).max(128),
+      isSimulator: external_exports.literal(false)
+    }).safeParse(info.value);
+    if (!device.success) throw wdaFailure("DEVICE_UNSUPPORTED");
+    if (status.sessionId !== info.sessionId) throw wdaFailure("TRANSPORT_LOST");
+    return {
+      sessionId: status.sessionId,
+      iosVersion: parsed.data.os.version,
+      vendorId: device.data.uuid,
+      model: device.data.model,
+      build: JSON.stringify(parsed.data.build),
+      runnerBundleId: parsed.data.build.productBundleIdentifier
+    };
+  }
+  async createSession(signal) {
+    const response = await this.request("POST", "/session", signal, { capabilities: { alwaysMatch: {
+      shouldUseCompactResponses: false,
+      elementResponseAttributes: "type,rect,enabled,displayed,label,attribute/name,attribute/value",
+      shouldTerminateApp: false,
+      shouldWaitForQuiescence: true,
+      disableAutomaticScreenshots: true
+    } } }, true);
+    const parsed = external_exports.object({ sessionId: sessionIdSchema }).safeParse(response.value);
+    if (!parsed.success || parsed.data.sessionId !== response.sessionId) throw wdaFailure("WDA_RESPONSE_INVALID", true);
+    return parsed.data.sessionId;
+  }
+  async command(sessionId, method, path6, signal, body, mutating = method === "POST") {
+    return (await this.request(method, `/session/${sessionId}${path6}`, signal, body, mutating, sessionId)).value;
+  }
+  async home(sessionId, signal) {
+    await this.request("POST", "/wda/homescreen", signal, {}, true, sessionId);
+  }
+  async pressEnter(sessionId, signal) {
+    await this.command(sessionId, "POST", "/wda/keys", signal, { value: ["\n"] }, true);
+  }
+  async terminateApp(sessionId, bundleId, signal) {
+    const value = await this.command(sessionId, "POST", "/wda/apps/terminate", signal, { bundleId }, true);
+    if (typeof value === "boolean") return value;
+    if (value === null) return true;
+    throw wdaFailure("WDA_RESPONSE_INVALID", true);
+  }
+  async isLocked(sessionId, signal) {
+    const value = await this.command(sessionId, "GET", "/wda/locked", signal);
+    if (typeof value !== "boolean") throw wdaFailure("KEYGUARD_STATE_UNAVAILABLE");
+    return value;
+  }
+  async unlock(sessionId, signal) {
+    await this.command(sessionId, "POST", "/wda/unlock", signal, {}, true);
+  }
+  async closeSession(sessionId) {
+    const current = await this.probe();
+    if (current.sessionId !== sessionId) throw wdaFailure("TRANSPORT_LOST");
+    await this.request("DELETE", `/session/${sessionId}`, void 0, void 0, true);
+  }
+  async activeApp(sessionId, signal) {
+    const parsed = external_exports.object({
+      bundleId: iosBundleIdSchema,
+      pid: external_exports.number().int().positive()
+    }).safeParse(await this.command(sessionId, "GET", "/wda/activeAppInfo", signal));
+    if (!parsed.success) throw wdaFailure("APP_FOREGROUND_UNAVAILABLE");
+    return parsed.data;
+  }
+  async screen(sessionId, signal) {
+    const [screenResult, rotationResult] = await Promise.allSettled([
+      this.command(sessionId, "GET", "/wda/screen", signal),
+      this.command(sessionId, "GET", "/rotation", signal)
+    ]);
+    if (screenResult.status === "rejected") throw screenResult.reason;
+    if (rotationResult.status === "rejected") throw rotationResult.reason;
+    const parsed = external_exports.object({
+      screenSize: external_exports.object({ width: external_exports.number().positive().max(8192), height: external_exports.number().positive().max(8192) }),
+      scale: external_exports.number().positive().max(4)
+    }).safeParse(screenResult.value);
+    const rotation = external_exports.object({
+      x: external_exports.literal(0),
+      y: external_exports.literal(0),
+      z: external_exports.union([external_exports.literal(0), external_exports.literal(90), external_exports.literal(180), external_exports.literal(270)])
+    }).safeParse(rotationResult.value);
+    if (!parsed.success || !rotation.success) throw wdaFailure("DISPLAY_STATE_UNAVAILABLE");
+    const { screenSize, scale } = parsed.data;
+    const width = Math.round(screenSize.width * scale);
+    const height = Math.round(screenSize.height * scale);
+    if (Math.abs(width - screenSize.width * scale) > 0.01 || Math.abs(height - screenSize.height * scale) > 0.01) throw wdaFailure("DISPLAY_STATE_UNAVAILABLE");
+    return { width, height, scale, rotation: rotation.data.z / 90 };
+  }
+  async assertUnlocked(sessionId, signal) {
+    if (await this.command(sessionId, "GET", "/wda/locked", signal) !== false) {
+      throw new MobileUseError(
+        "MANUAL_UNLOCK_REQUIRED",
+        "Unlock the iPhone manually before observation or input.",
+        "Never send credentials or authentication screens to Copilot."
+      );
+    }
+  }
+  async source(sessionId, signal) {
+    const value = await this.command(sessionId, "GET", "/source?format=xml", signal);
+    if (typeof value !== "string") throw wdaFailure("HIERARCHY_UNAVAILABLE");
+    return value;
+  }
+  async screenshot(sessionId, signal) {
+    const value = await this.command(sessionId, "GET", "/screenshot", signal);
+    if (typeof value !== "string" || !value.length || value.length > 24 * 1024 * 1024 || value.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(value) || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) {
+      throw wdaFailure("CAPTURE_UNAVAILABLE");
+    }
+    return Buffer.from(value, "base64");
+  }
+  element(value) {
+    const parsed = elementSchema.safeParse(value);
+    if (!parsed.success) throw wdaFailure("WDA_RESPONSE_INVALID");
+    return {
+      id: parsed.data["element-6066-11e4-a52e-4f735466cecf"],
+      type: parsed.data.type,
+      rect: parsed.data.rect,
+      enabled: parsed.data.enabled,
+      visible: parsed.data.displayed,
+      name: parsed.data["attribute/name"] ?? "",
+      label: parsed.data.label ?? "",
+      value: parsed.data["attribute/value"] ?? ""
+    };
+  }
+  async find(sessionId, type, name, signal, label = "") {
+    const literal2 = (value) => `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
+    const filter = name || !label ? `type == ${literal2(type)} AND name == ${literal2(name)}` : `type == ${literal2(type)} AND label == ${literal2(label)}`;
+    const result2 = await this.command(sessionId, "POST", "/elements", signal, {
+      using: "predicate string",
+      value: filter
+    }, false);
+    if (!Array.isArray(result2) || result2.length > 100) throw wdaFailure("ELEMENT_CHANGED");
+    return result2.map((value) => this.element(value));
+  }
+  async focused(sessionId, signal) {
+    let result2;
+    try {
+      result2 = await this.command(sessionId, "GET", "/element/active", signal);
+    } catch (error62) {
+      if (error62 instanceof MobileUseError && error62.code === "ELEMENT_CHANGED") return null;
+      throw error62;
+    }
+    const type = isRecord(result2) ? result2.type : void 0;
+    if (type === "XCUIElementTypeSecureTextField") return null;
+    return this.element(result2);
+  }
+  async isSecureFieldFocused(sessionId, signal) {
+    let result2;
+    try {
+      result2 = await this.command(sessionId, "GET", "/element/active", signal);
+    } catch (error62) {
+      if (error62 instanceof MobileUseError && error62.code === "ELEMENT_CHANGED") return false;
+      throw error62;
+    }
+    if (!isRecord(result2) || typeof result2.type !== "string" || result2.type.length === 0) {
+      throw wdaFailure("WDA_RESPONSE_INVALID");
+    }
+    return result2.type === "XCUIElementTypeSecureTextField";
+  }
+  async assertHittable(sessionId, elementId, signal) {
+    if (await this.command(sessionId, "GET", `/element/${elementId}/attribute/hittable`, signal) !== true) {
+      throw wdaFailure("ELEMENT_CHANGED");
+    }
+  }
+};
+
+// src/ios/apps.ts
+var MAX_IOS_APP_LIST_BYTES = 2 * 1024 * 1024;
+var MAX_IOS_APP_COUNT = 1e4;
+var MAX_IPA_BYTES = 1024 * 1024 * 1024;
+var defaultIpaFs = {
+  lstat: (targetPath) => lstat3(targetPath),
+  realpath: (targetPath) => realpath3(targetPath),
+  accessReadable: (targetPath) => access2(targetPath, constants3.R_OK)
+};
+function validIpaPath(value, platform) {
+  if (/[\u0000-\u001f\u007f]/.test(value)) return false;
+  if (platform === "win32") {
+    if (!/^[A-Za-z]:\\/.test(value) || value.slice(2).includes(":") || value.includes("/")) return false;
+    const parts = value.slice(3).split("\\");
+    return parts.every((part) => part.length > 0 && part !== "." && part !== ".." && !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(part)) && path5.win32.extname(value).toLowerCase() === ".ipa";
+  }
+  if (platform === "darwin" || platform === "linux") {
+    if (!value.startsWith("/") || value.startsWith("//") || value === "/") return false;
+    const parts = value.slice(1).split("/");
+    if (!parts.every((part) => part.length > 0 && part !== "." && part !== "..")) return false;
+    if (parts[0] === "dev" || parts[0] === "proc" || parts[0] === "sys") return false;
+    return path5.posix.extname(value).toLowerCase() === ".ipa";
+  }
+  return false;
+}
+async function localIpaFile(filePath, signal, options = {}) {
+  const invalid2 = () => {
+    throw new MobileUseError(
+      "INVALID_APP_FILE",
+      "iOS installation requires a readable local .ipa file, between 1 byte and 1 GiB, at an absolute local path.",
+      "Choose an existing signed local iOS .ipa file. URLs, network/UNC/device paths, symlinks, special files, directories, .apk, .app, and .zip files are unsupported."
+    );
+  };
+  checkCancelled(signal);
+  const platform = options.platform ?? process.platform;
+  const fsOps = options.fs ?? defaultIpaFs;
+  if (!validIpaPath(filePath, platform)) invalid2();
+  try {
+    const initial = await fsOps.lstat(filePath);
+    if (!initial.isFile()) invalid2();
+    const resolved = await fsOps.realpath(filePath);
+    if (!validIpaPath(resolved, platform)) invalid2();
+    const info = await fsOps.lstat(resolved);
+    if (!info.isFile() || info.size < 1 || info.size > MAX_IPA_BYTES) invalid2();
+    await fsOps.accessReadable(resolved);
+    checkCancelled(signal);
+    return resolved;
+  } catch (error62) {
+    if (error62 instanceof MobileUseError) throw error62;
+    return invalid2();
+  }
+}
+function parseIosInstalledApps(output2) {
+  const unavailable = () => {
+    throw new MobileUseError(
+      "APP_LIST_UNAVAILABLE",
+      "The iOS device did not return a complete supported app inventory.",
+      "Verify the managed USB runtime and device connection. Malformed or oversized inventories are not truncated."
+    );
+  };
+  if (Buffer.byteLength(output2) > MAX_IOS_APP_LIST_BYTES) unavailable();
+  const trimmed = output2.trim();
+  if (!trimmed) return { platform: "ios", apps: [] };
+  const packages = /* @__PURE__ */ new Set();
+  const addPackage = (candidate) => {
+    if (typeof candidate !== "string" || !iosBundleIdSchema.safeParse(candidate).success) return unavailable();
+    if (packages.size >= MAX_IOS_APP_COUNT && !packages.has(candidate)) return unavailable();
+    packages.add(candidate);
+  };
+  if (trimmed.startsWith("[")) {
+    let parsed;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return unavailable();
+    }
+    if (!Array.isArray(parsed)) return unavailable();
+    for (const entry of parsed) {
+      if (!isRecord(entry)) return unavailable();
+      const id = entry.CFBundleIdentifier ?? entry.bundleId ?? entry.packageName;
+      addPackage(id);
+    }
+    return { platform: "ios", apps: [...packages].sort().map((packageName) => ({ packageName })) };
+  }
+  for (const rawLine of trimmed.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith("{")) {
+      let parsed;
+      try {
+        parsed = JSON.parse(line);
+      } catch {
+        return unavailable();
+      }
+      if (!isRecord(parsed)) return unavailable();
+      if (parsed.level === "ERROR" || typeof parsed.err === "string") return unavailable();
+      if (typeof parsed.CFBundleIdentifier === "string") {
+        addPackage(parsed.CFBundleIdentifier);
+        continue;
+      }
+      if (typeof parsed.bundleId === "string") {
+        addPackage(parsed.bundleId);
+        continue;
+      }
+      return unavailable();
+    }
+    const token = line.split(/\s+/, 1)[0] ?? "";
+    if (!iosBundleIdSchema.safeParse(token).success) return unavailable();
+    addPackage(token);
+  }
+  return { platform: "ios", apps: [...packages].sort().map((packageName) => ({ packageName })) };
+}
+
 // src/ios/hierarchy.ts
 var pointerTypes = /* @__PURE__ */ new Set([
   "XCUIElementTypeButton",
@@ -53401,10 +53793,28 @@ var pointerTypes = /* @__PURE__ */ new Set([
   "XCUIElementTypeSwitch",
   "XCUIElementTypeTextField",
   "XCUIElementTypeSearchField",
-  "XCUIElementTypeTextView"
+  "XCUIElementTypeTextView",
+  "XCUIElementTypeTab",
+  "XCUIElementTypeIcon",
+  "XCUIElementTypeCheckBox",
+  "XCUIElementTypeRadioButton",
+  "XCUIElementTypeToggle",
+  "XCUIElementTypeSegmentedControl",
+  "XCUIElementTypeSlider",
+  "XCUIElementTypeStepper",
+  "XCUIElementTypePickerWheel",
+  "XCUIElementTypeMenuItem",
+  "XCUIElementTypePopUpButton",
+  "XCUIElementTypeKey"
 ]);
 var editorTypes = /* @__PURE__ */ new Set(["XCUIElementTypeTextField", "XCUIElementTypeSearchField", "XCUIElementTypeTextView"]);
-var scrollTypes = /* @__PURE__ */ new Set(["XCUIElementTypeScrollView", "XCUIElementTypeTable", "XCUIElementTypeCollectionView"]);
+var scrollTypes = /* @__PURE__ */ new Set([
+  "XCUIElementTypeScrollView",
+  "XCUIElementTypeTable",
+  "XCUIElementTypeCollectionView",
+  "XCUIElementTypeWebView",
+  "XCUIElementTypeOutline"
+]);
 function invalid() {
   throw new MobileUseError(
     "HIERARCHY_UNAVAILABLE",
@@ -53520,240 +53930,9 @@ function nodeSignature(node2) {
   return JSON.stringify([node2.element, node2.name, node2.path, node2.window]);
 }
 
-// src/ios/wda.ts
-var sessionIdSchema = external_exports.string().regex(/^[A-Za-z0-9-]{1,128}$/);
-var iosBundleIdSchema = external_exports.string().max(255).regex(/^[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9][A-Za-z0-9-]*)+$/);
-var envelopeSchema = external_exports.object({
-  sessionId: sessionIdSchema.nullable(),
-  value: external_exports.unknown(),
-  status: external_exports.number().optional()
-});
-var rectSchema = external_exports.object({
-  x: external_exports.number().finite(),
-  y: external_exports.number().finite(),
-  width: external_exports.number().finite().nonnegative(),
-  height: external_exports.number().finite().nonnegative()
-});
-var stringAttribute = external_exports.string().max(4096).nullable();
-var elementSchema = external_exports.object({
-  "element-6066-11e4-a52e-4f735466cecf": sessionIdSchema,
-  type: external_exports.string().regex(/^XCUIElementType[A-Za-z]+$/),
-  rect: rectSchema,
-  enabled: external_exports.boolean(),
-  displayed: external_exports.boolean(),
-  label: stringAttribute,
-  "attribute/name": stringAttribute,
-  "attribute/value": stringAttribute
-});
-function wdaFailure(code, actionMayHaveRun = false) {
-  return new MobileUseError(
-    code,
-    "The iOS/WDA operation could not be verified.",
-    "Check the dedicated Runner and local forwarding yourself. Reselect explicitly after connection loss; never replay uncertain input.",
-    false,
-    actionMayHaveRun
-  );
-}
-function readWdaUrl(value) {
-  if (!value) throw wdaFailure("WDA_CONFIG_INVALID");
-  let url2;
-  try {
-    url2 = new URL(value);
-  } catch {
-    throw wdaFailure("WDA_CONFIG_INVALID");
-  }
-  if (url2.protocol !== "http:" || url2.hostname !== "127.0.0.1" || !url2.port || url2.pathname !== "/" || url2.username || url2.password || url2.search || url2.hash) {
-    throw wdaFailure("WDA_CONFIG_INVALID");
-  }
-  return url2.origin;
-}
-var WdaClient = class {
-  constructor(url2, timeoutMs = 1e4) {
-    this.url = url2;
-    this.timeoutMs = timeoutMs;
-    readWdaUrl(url2);
-  }
-  url;
-  timeoutMs;
-  async request(method, path5, signal, body, mutating = false, expectedSession) {
-    checkCancelled(signal);
-    try {
-      const response = await fetch(`${this.url}${path5}`, {
-        method,
-        redirect: "error",
-        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs),
-        headers: { "Content-Type": "application/json" },
-        ...body === void 0 ? {} : { body: JSON.stringify(body) }
-      });
-      const reader = response.body?.getReader();
-      if (!reader) throw wdaFailure("WDA_RESPONSE_INVALID", mutating);
-      const chunks = [];
-      let length = 0;
-      try {
-        while (true) {
-          const chunk = await reader.read();
-          if (chunk.done) break;
-          if ((length += chunk.value.length) > 24 * 1024 * 1024) throw wdaFailure("WDA_RESPONSE_INVALID", mutating);
-          chunks.push(Buffer.from(chunk.value));
-        }
-      } finally {
-        await reader.cancel();
-      }
-      const parsed = envelopeSchema.safeParse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-      if (!parsed.success || parsed.data.value === void 0) throw wdaFailure("WDA_RESPONSE_INVALID", mutating);
-      if (expectedSession && parsed.data.sessionId !== expectedSession) throw wdaFailure("TRANSPORT_LOST", mutating);
-      if (!response.ok || parsed.data.status !== void 0 && parsed.data.status !== 0 || isRecord(parsed.data.value) && typeof parsed.data.value.error === "string") {
-        const error62 = isRecord(parsed.data.value) ? parsed.data.value.error : void 0;
-        throw wdaFailure(error62 === "invalid session id" ? "TRANSPORT_LOST" : error62 === "no such element" || error62 === "stale element reference" ? "ELEMENT_CHANGED" : "WDA_COMMAND_FAILED", mutating);
-      }
-      return parsed.data;
-    } catch (error62) {
-      if (error62 instanceof MobileUseError) throw error62;
-      throw wdaFailure(signal?.aborted ? "CANCELLED" : "WDA_UNAVAILABLE", mutating);
-    }
-  }
-  async probe(signal) {
-    const status = await this.request("GET", "/status", signal);
-    const parsed = external_exports.object({
-      ready: external_exports.literal(true),
-      os: external_exports.object({ name: external_exports.literal("iOS"), version: external_exports.string().regex(/^\d+\.\d+(?:\.\d+)?$/) }),
-      build: external_exports.object({ time: external_exports.string().min(1), productBundleIdentifier: external_exports.string().min(1) }),
-      ios: external_exports.object({ simulatorVersion: external_exports.unknown().optional() }).optional()
-    }).safeParse(status.value);
-    if (!parsed.success) throw wdaFailure("WDA_RESPONSE_INVALID");
-    if (parsed.data.ios?.simulatorVersion !== void 0 || Number(parsed.data.os.version.split(".")[0]) < 17) {
-      throw wdaFailure("DEVICE_UNSUPPORTED");
-    }
-    const info = await this.request("GET", "/wda/device/info", signal);
-    const device = external_exports.object({
-      uuid: external_exports.string().uuid(),
-      model: external_exports.string().min(1).max(128),
-      isSimulator: external_exports.literal(false)
-    }).safeParse(info.value);
-    if (!device.success) throw wdaFailure("DEVICE_UNSUPPORTED");
-    if (status.sessionId !== info.sessionId) throw wdaFailure("TRANSPORT_LOST");
-    return {
-      sessionId: status.sessionId,
-      iosVersion: parsed.data.os.version,
-      vendorId: device.data.uuid,
-      model: device.data.model,
-      build: JSON.stringify(parsed.data.build)
-    };
-  }
-  async createSession(signal) {
-    const response = await this.request("POST", "/session", signal, { capabilities: { alwaysMatch: {
-      shouldUseCompactResponses: false,
-      elementResponseAttributes: "type,rect,enabled,displayed,label,attribute/name,attribute/value",
-      shouldTerminateApp: false,
-      shouldWaitForQuiescence: true,
-      disableAutomaticScreenshots: true
-    } } }, true);
-    const parsed = external_exports.object({ sessionId: sessionIdSchema }).safeParse(response.value);
-    if (!parsed.success || parsed.data.sessionId !== response.sessionId) throw wdaFailure("WDA_RESPONSE_INVALID", true);
-    return parsed.data.sessionId;
-  }
-  async command(sessionId, method, path5, signal, body, mutating = method === "POST") {
-    return (await this.request(method, `/session/${sessionId}${path5}`, signal, body, mutating, sessionId)).value;
-  }
-  async home(sessionId, signal) {
-    await this.request("POST", "/wda/homescreen", signal, {}, true, sessionId);
-  }
-  async closeSession(sessionId) {
-    const current = await this.probe();
-    if (current.sessionId !== sessionId) throw wdaFailure("TRANSPORT_LOST");
-    await this.request("DELETE", `/session/${sessionId}`, void 0, void 0, true);
-  }
-  async activeApp(sessionId, signal) {
-    const parsed = external_exports.object({
-      bundleId: iosBundleIdSchema,
-      pid: external_exports.number().int().positive()
-    }).safeParse(await this.command(sessionId, "GET", "/wda/activeAppInfo", signal));
-    if (!parsed.success) throw wdaFailure("APP_FOREGROUND_UNAVAILABLE");
-    return parsed.data;
-  }
-  async screen(sessionId, signal) {
-    const parsed = external_exports.object({
-      screenSize: external_exports.object({ width: external_exports.number().positive().max(8192), height: external_exports.number().positive().max(8192) }),
-      scale: external_exports.number().positive().max(4)
-    }).safeParse(await this.command(sessionId, "GET", "/wda/screen", signal));
-    const rotation = external_exports.object({
-      x: external_exports.literal(0),
-      y: external_exports.literal(0),
-      z: external_exports.union([external_exports.literal(0), external_exports.literal(90), external_exports.literal(180), external_exports.literal(270)])
-    }).safeParse(await this.command(sessionId, "GET", "/rotation", signal));
-    if (!parsed.success || !rotation.success) throw wdaFailure("DISPLAY_STATE_UNAVAILABLE");
-    const { screenSize, scale } = parsed.data;
-    const width = Math.round(screenSize.width * scale);
-    const height = Math.round(screenSize.height * scale);
-    if (Math.abs(width - screenSize.width * scale) > 0.01 || Math.abs(height - screenSize.height * scale) > 0.01) throw wdaFailure("DISPLAY_STATE_UNAVAILABLE");
-    return { width, height, scale, rotation: rotation.data.z / 90 };
-  }
-  async assertUnlocked(sessionId, signal) {
-    if (await this.command(sessionId, "GET", "/wda/locked", signal) !== false) {
-      throw new MobileUseError(
-        "MANUAL_UNLOCK_REQUIRED",
-        "Unlock the iPhone manually before observation or input.",
-        "Never send credentials or authentication screens to Copilot."
-      );
-    }
-  }
-  async source(sessionId, signal) {
-    const value = await this.command(sessionId, "GET", "/source?format=xml", signal);
-    if (typeof value !== "string") throw wdaFailure("HIERARCHY_UNAVAILABLE");
-    return value;
-  }
-  async screenshot(sessionId, signal) {
-    const value = await this.command(sessionId, "GET", "/screenshot", signal);
-    if (typeof value !== "string" || !value.length || value.length > 24 * 1024 * 1024 || value.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(value) || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) {
-      throw wdaFailure("CAPTURE_UNAVAILABLE");
-    }
-    return Buffer.from(value, "base64");
-  }
-  element(value) {
-    const parsed = elementSchema.safeParse(value);
-    if (!parsed.success) throw wdaFailure("WDA_RESPONSE_INVALID");
-    return {
-      id: parsed.data["element-6066-11e4-a52e-4f735466cecf"],
-      type: parsed.data.type,
-      rect: parsed.data.rect,
-      enabled: parsed.data.enabled,
-      visible: parsed.data.displayed,
-      name: parsed.data["attribute/name"] ?? "",
-      label: parsed.data.label ?? "",
-      value: parsed.data["attribute/value"] ?? ""
-    };
-  }
-  async find(sessionId, type, name, signal) {
-    const literal2 = (value) => `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
-    const result2 = await this.command(sessionId, "POST", "/elements", signal, {
-      using: "predicate string",
-      value: `type == ${literal2(type)} AND name == ${literal2(name)}`
-    }, false);
-    if (!Array.isArray(result2) || result2.length > 100) throw wdaFailure("ELEMENT_CHANGED");
-    return result2.map((value) => this.element(value));
-  }
-  async focused(sessionId, signal) {
-    let result2;
-    try {
-      result2 = await this.command(sessionId, "GET", "/element/active", signal);
-    } catch (error62) {
-      if (error62 instanceof MobileUseError && error62.code === "ELEMENT_CHANGED") return null;
-      throw error62;
-    }
-    const type = isRecord(result2) ? result2.type : void 0;
-    if (type === "XCUIElementTypeSecureTextField") return null;
-    return this.element(result2);
-  }
-  async assertHittable(sessionId, elementId, signal) {
-    if (await this.command(sessionId, "GET", `/element/${elementId}/attribute/hittable`, signal) !== true) {
-      throw wdaFailure("ELEMENT_CHANGED");
-    }
-  }
-};
-
 // src/ios/runtime.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { mkdir, open as open3, readFile, stat as stat2, unlink } from "node:fs/promises";
+import { mkdir, open as open4, readFile, stat as stat2, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { createServer as createServer3 } from "node:net";
 import { isAbsolute, join } from "node:path";
@@ -54466,8 +54645,8 @@ function parseUsbDevices(value) {
   return devices;
 }
 var AppleUsbBackend = class {
-  constructor(open4 = openMux) {
-    this.open = open4;
+  constructor(open5 = openMux) {
+    this.open = open5;
   }
   open;
   async list(signal) {
@@ -54725,7 +54904,8 @@ import { execFile as execFile2, spawn as spawn2 } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { once } from "node:events";
 import { promisify } from "node:util";
-import { writeFile as writeFile2 } from "node:fs/promises";
+import { open as open3, writeFile as writeFile2 } from "node:fs/promises";
+var runtimeLogTailBytes = 64 * 1024;
 function runtimeFailure(code, uncertain = false) {
   return new MobileUseError(
     code,
@@ -54734,6 +54914,76 @@ function runtimeFailure(code, uncertain = false) {
     false,
     uncertain
   );
+}
+function classifyRuntimeFailureLog(logText, stage, uncertain = false) {
+  if (!logText) return null;
+  if (stage === "runwda" && /did not find test app|cannot get test app information|could not find .*xctrunner|no app found/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "The configured WebDriverAgent Runner is not installed on this iOS device.",
+      "Verify MOBILE_USE_IOS_RUNNER_BUNDLE_ID matches the signed Runner, or ask the user to approve starting mobile_ios_runtime with installRunner: true using a signed .ipa.",
+      false,
+      uncertain
+    );
+  }
+  if (/developer mode.*(?:disabled|not enabled|required|off)|enable developer mode|0xe8008022/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "Developer Mode is not enabled on this iOS device.",
+      "Enable Settings > Privacy & Security > Developer Mode on the iPhone/iPad, restart if prompted, unlock it, and start mobile_ios_runtime again.",
+      false,
+      uncertain
+    );
+  }
+  if (/not been explicitly trusted|untrusted developer|profile has not been explicitly trusted/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "The WebDriverAgent Runner Developer App profile is not trusted on this device.",
+      "On the unlocked iPhone/iPad, open Settings > General > VPN & Device Management, trust the Developer App profile, and start mobile_ios_runtime again.",
+      false,
+      uncertain
+    );
+  }
+  if (/0xe8008015|0xe8008016|0xe8008018|0xe8008019|applicationverificationfailed|provisioning profile|code signature|signature is invalid|profile.*expired|certificate.*expired/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "The WebDriverAgent Runner signature or provisioning profile is invalid or expired.",
+      "Personal Apple ID signatures expire after 7 days. Re-sign WebDriverAgentRunner.ipa for this device UDID, start mobile_ios_runtime with installRunner: true (after user approval), and re-trust the Developer App.",
+      false,
+      uncertain
+    );
+  }
+  if (/timed out while enabling automation mode|device is locked|kAMDPasswordProtectedError|passcode protected|unlock the device/i.test(logText)) {
+    return new MobileUseError(
+      "IOS_RUNTIME_FAILED",
+      "The iOS device was locked or did not enable automation mode in time while starting WebDriverAgent.",
+      "Unlock the iPhone/iPad manually, keep it awake on the home screen, stop this runtime if needed, and start mobile_ios_runtime again.",
+      false,
+      uncertain
+    );
+  }
+  return null;
+}
+async function readLogTail(logPath) {
+  if (!logPath) return "";
+  try {
+    const handle = await open3(logPath, "r");
+    try {
+      const { size } = await handle.stat();
+      if (size <= 0) return "";
+      const length = Math.min(size, runtimeLogTailBytes);
+      const buffer = Buffer.alloc(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, Math.max(0, size - length));
+      return buffer.subarray(0, bytesRead).toString("utf8");
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return "";
+  }
+}
+async function diagnoseRuntimeFailure(logPath, stage, uncertain = false) {
+  return classifyRuntimeFailureLog(await readLogTail(logPath), stage, uncertain) ?? runtimeFailure("IOS_RUNTIME_FAILED", uncertain);
 }
 var execute = promisify(execFile2);
 function childEnvironment(environment) {
@@ -55120,6 +55370,118 @@ var ManagedIosRuntime = class {
     if (this.binding().token !== token) throw runtimeFailure("IOS_RUNTIME_CONFLICT");
     checkCancelled(signal);
   }
+  globalArgs(udid) {
+    return ["--udid", udid, "--tunnel-info-host", "127.0.0.1", "--tunnel-info-port", String(this.tunnelPort)];
+  }
+  async listApps(token, signal) {
+    await this.verify(token, signal);
+    const binding = this.binding();
+    const logs = join(this.config.stateDirectory, "logs");
+    let output2;
+    try {
+      output2 = await this.commands.run(
+        this.config.executable,
+        [...this.globalArgs(binding.udid), "apps", "--all", "--list"],
+        3e4,
+        signal,
+        false,
+        join(logs, `apps-list-${token}-${randomUUID4()}.log`),
+        this.nativeEnvironment()
+      );
+    } catch (error62) {
+      checkCancelled(signal);
+      const failure2 = publicError(error62);
+      if (["CANCELLED", "DEVICE_NOT_FOUND", "TRANSPORT_LOST", "IOS_RUNTIME_NOT_READY", "IOS_RUNTIME_CONFLICT", "APP_LIST_UNAVAILABLE"].includes(failure2.code)) {
+        throw failure2;
+      }
+      throw new MobileUseError(
+        "APP_LIST_UNAVAILABLE",
+        "The installed iOS apps could not be listed.",
+        "Verify the managed USB runtime and device connection.",
+        false,
+        false
+      );
+    }
+    await this.verify(token, signal);
+    return parseIosInstalledApps(output2);
+  }
+  async installApp(token, ipaPath, signal) {
+    await this.verify(token, signal);
+    const binding = this.binding();
+    const logs = join(this.config.stateDirectory, "logs");
+    const logPath = join(logs, `app-install-${token}-${randomUUID4()}.log`);
+    try {
+      await this.commands.run(
+        this.config.executable,
+        [...this.globalArgs(binding.udid), "install", "--path", ipaPath],
+        3e5,
+        signal,
+        true,
+        logPath,
+        this.nativeEnvironment()
+      );
+    } catch (error62) {
+      const failure2 = publicError(error62);
+      if (["CANCELLED", "DEVICE_NOT_FOUND", "TRANSPORT_LOST", "IOS_RUNTIME_NOT_READY", "IOS_RUNTIME_CONFLICT"].includes(failure2.code)) {
+        throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+      }
+      const classified = classifyRuntimeFailureLog(await readLogTail(logPath), "install", true);
+      if (classified && /signature or provisioning profile/i.test(classified.message)) {
+        throw new MobileUseError(
+          "APP_INSTALL_FAILED",
+          "The local .ipa signature or provisioning profile is invalid or expired for this iOS device.",
+          "Re-sign the .ipa with a valid provisioning profile that includes this device UDID (personal Apple ID profiles expire after 7 days) before retrying manually.",
+          false,
+          true
+        );
+      }
+      throw new MobileUseError(
+        "APP_INSTALL_FAILED",
+        "The local .ipa could not be installed on the selected iOS device.",
+        "Verify the .ipa is signed for this device and check the local runtime log before retrying manually.",
+        false,
+        true
+      );
+    }
+  }
+  async uninstallApp(token, bundleId, signal) {
+    await this.verify(token, signal);
+    const normalizedBundleId = bundleId.toLowerCase();
+    if (normalizedBundleId === this.config.bundleId.toLowerCase() || normalizedBundleId.endsWith(".xctrunner")) {
+      throw new MobileUseError(
+        "APP_UNINSTALL_FAILED",
+        "Cannot uninstall the active WDA Runner bundle.",
+        "Choose a user-installed business app Bundle ID. Managed runtime retains its WDA Runner.",
+        false,
+        false
+      );
+    }
+    const binding = this.binding();
+    const logs = join(this.config.stateDirectory, "logs");
+    try {
+      await this.commands.run(
+        this.config.executable,
+        [...this.globalArgs(binding.udid), "uninstall", bundleId],
+        6e4,
+        signal,
+        true,
+        join(logs, `app-uninstall-${token}-${randomUUID4()}.log`),
+        this.nativeEnvironment()
+      );
+    } catch (error62) {
+      const failure2 = publicError(error62);
+      if (["CANCELLED", "DEVICE_NOT_FOUND", "TRANSPORT_LOST", "IOS_RUNTIME_NOT_READY", "IOS_RUNTIME_CONFLICT"].includes(failure2.code)) {
+        throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+      }
+      throw new MobileUseError(
+        "APP_UNINSTALL_FAILED",
+        "The app could not be uninstalled from the selected iOS device.",
+        "Verify the Bundle ID is installed and removable on this device before retrying manually.",
+        false,
+        true
+      );
+    }
+  }
   assertRunning() {
     this.tunnel?.assertRunning();
     this.wda?.assertRunning();
@@ -55144,19 +55506,29 @@ var ManagedIosRuntime = class {
     this.controller.abort();
     this.onLost(this.lostEvent());
   }
-  watch(process3) {
+  watch(process3, stage, logPath) {
     const token = this.token;
     void process3.exited.then(async () => {
       if (this.retiring || token !== this.token) return;
-      this.fail(runtimeFailure("IOS_RUNTIME_FAILED"));
+      const failure2 = await diagnoseRuntimeFailure(logPath, stage);
+      if (token !== this.token) return;
+      if (!this.retiring) this.fail(failure2);
       try {
         await this.pending;
       } catch {
       }
+      if (token !== this.token) return;
       try {
         await this.cleanup();
       } catch {
         processStderr("IOS_RUNTIME_CLEANUP_FAILED");
+      }
+      const priorFailure = this.failure;
+      if (token === this.token && this.state === "failed" && priorFailure?.code === "IOS_RUNTIME_FAILED" && priorFailure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
+        const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, priorFailure.actionMayHaveRun);
+        if (classified && token === this.token && this.state === "failed" && this.failure === priorFailure) {
+          this.failure = classified.toJSON();
+        }
       }
     });
   }
@@ -55274,7 +55646,7 @@ var ManagedIosRuntime = class {
       }
       await mkdir(join(this.config.stateDirectory, "locks"), { recursive: true, mode: 448 });
       const lockPath = join(this.config.stateDirectory, "locks", `${this.udid}.lock`);
-      const lock = await open3(lockPath, "wx", 384).catch(() => {
+      const lock = await open4(lockPath, "wx", 384).catch(() => {
         throw runtimeFailure("IOS_RUNTIME_CONFLICT");
       });
       this.lockPath = lockPath;
@@ -55301,23 +55673,39 @@ var ManagedIosRuntime = class {
       const logs = join(this.config.stateDirectory, "logs");
       for (const directory of [pairs, images, logs]) await mkdir(directory, { recursive: true, mode: 448 });
       const global = ["--udid", this.udid, "--tunnel-info-host", "127.0.0.1", "--tunnel-info-port", String(port)];
+      const tunnelLogPath = join(logs, `tunnel-${this.token}.log`);
       this.tunnel = await this.commands.start(
         this.config.executable,
         [...global, "tunnel", "start", "--userspace", "--pair-record-path", pairs],
-        join(logs, `tunnel-${this.token}.log`),
+        tunnelLogPath,
         this.nativeEnvironment()
       );
-      this.watch(this.tunnel);
-      await this.wait(() => (this.options.tunnelCheck ?? checkTunnel)(port, selected.udid, signal), signal);
-      await this.commands.run(
-        this.config.executable,
-        [...global, "image", "auto", "--basedir", images],
-        6e5,
-        signal,
-        true,
-        join(logs, `image-${this.token}.log`),
-        this.nativeEnvironment()
-      );
+      this.watch(this.tunnel, "tunnel", tunnelLogPath);
+      try {
+        await this.wait(() => (this.options.tunnelCheck ?? checkTunnel)(port, selected.udid, signal), signal);
+      } catch (error62) {
+        if (error62 instanceof MobileUseError && error62.code === "IOS_RUNTIME_FAILED") {
+          throw await diagnoseRuntimeFailure(tunnelLogPath, "tunnel", error62.actionMayHaveRun);
+        }
+        throw error62;
+      }
+      const imageLogPath = join(logs, `image-${this.token}.log`);
+      try {
+        await this.commands.run(
+          this.config.executable,
+          [...global, "image", "auto", "--basedir", images],
+          6e5,
+          signal,
+          true,
+          imageLogPath,
+          this.nativeEnvironment()
+        );
+      } catch (error62) {
+        if (error62 instanceof MobileUseError && error62.code === "IOS_RUNTIME_FAILED") {
+          throw await diagnoseRuntimeFailure(imageLogPath, "image", error62.actionMayHaveRun);
+        }
+        throw error62;
+      }
       this.mutated = true;
       checkCancelled(signal);
       this.assertRunning();
@@ -55336,15 +55724,23 @@ var ManagedIosRuntime = class {
         await this.assertNoWda(signal);
         const ipaPath = this.config.ipaPath;
         if (!ipaPath) throw runtimeFailure("IOS_RUNTIME_CONFIG_INVALID");
-        await this.commands.run(
-          this.config.executable,
-          [...global, "install", "--path", ipaPath],
-          3e5,
-          void 0,
-          true,
-          join(logs, `install-${this.token}.log`),
-          this.nativeEnvironment()
-        );
+        const installLogPath = join(logs, `install-${this.token}.log`);
+        try {
+          await this.commands.run(
+            this.config.executable,
+            [...global, "install", "--path", ipaPath],
+            3e5,
+            void 0,
+            true,
+            installLogPath,
+            this.nativeEnvironment()
+          );
+        } catch (error62) {
+          if (error62 instanceof MobileUseError && error62.code === "IOS_RUNTIME_FAILED") {
+            throw await diagnoseRuntimeFailure(installLogPath, "install", error62.actionMayHaveRun);
+          }
+          throw error62;
+        }
         this.installed = true;
       }
       checkCancelled(signal);
@@ -55357,12 +55753,14 @@ var ManagedIosRuntime = class {
   async launch() {
     const signal = this.controller.signal;
     this.state = "starting";
+    let wdaLogPath;
     try {
       checkCancelled(signal);
       this.assertRunning();
       if (!this.udid || !this.proxy) throw runtimeFailure("IOS_RUNTIME_NOT_READY");
       if (!(await this.usb.list(signal)).some((entry) => entry.udid === this.udid)) throw usbFailureForLoss();
       await this.assertNoWda(signal);
+      wdaLogPath = join(this.config.stateDirectory, "logs", `wda-${this.token}.log`);
       this.wda = await this.commands.start(this.config.executable, [
         "--udid",
         this.udid,
@@ -55377,8 +55775,8 @@ var ManagedIosRuntime = class {
         this.config.bundleId,
         "--xctestconfig",
         "WebDriverAgentRunner.xctest"
-      ], join(this.config.stateDirectory, "logs", `wda-${this.token}.log`), this.nativeEnvironment());
-      this.watch(this.wda);
+      ], wdaLogPath, this.nativeEnvironment());
+      this.watch(this.wda, "runwda", wdaLogPath);
       const client = new WdaClient(this.proxy.url, 2e3);
       await this.wait(async () => {
         const probe = await client.probe(signal);
@@ -55390,17 +55788,26 @@ var ManagedIosRuntime = class {
       }, signal);
       this.state = "ready";
     } catch (error62) {
-      await this.failedOperation(error62);
+      await this.failedOperation(error62, "runwda", wdaLogPath);
     }
   }
-  async failedOperation(error62) {
-    this.fail(error62);
+  async failedOperation(error62, stage, logPath) {
+    let resolved = error62;
+    if (stage && logPath && error62 instanceof MobileUseError && error62.code === "IOS_RUNTIME_FAILED") {
+      resolved = await diagnoseRuntimeFailure(logPath, stage, error62.actionMayHaveRun);
+    }
+    this.fail(resolved);
     try {
       await this.cleanup();
     } catch {
       throw runtimeFailure("IOS_RUNTIME_CLEANUP_FAILED", this.mutated || this.installed);
     }
-    const failure2 = this.failure ?? publicError(error62).toJSON();
+    const priorFailure = this.failure;
+    if (stage && logPath && this.state === "failed" && priorFailure?.code === "IOS_RUNTIME_FAILED" && priorFailure.message === runtimeFailure("IOS_RUNTIME_FAILED").message) {
+      const classified = classifyRuntimeFailureLog(await readLogTail(logPath), stage, priorFailure.actionMayHaveRun);
+      if (classified && this.state === "failed" && this.failure === priorFailure) this.failure = classified.toJSON();
+    }
+    const failure2 = this.failure ?? publicError(resolved).toJSON();
     throw new MobileUseError(
       failure2.code,
       failure2.message,
@@ -55690,6 +56097,24 @@ var ManagedIosRuntimePool = class {
     if (this.bindings().length > 0) throw runtimeFailure("IOS_RUNTIME_CONFLICT");
     throw runtimeFailure("IOS_RUNTIME_NOT_READY");
   }
+  resolveRuntimeForToken(token) {
+    const active = this.findByToken(token);
+    if (active) return active;
+    const udid = this.tokenToUdid.get(token);
+    const runtime = udid ? this.runtimes.get(udid) : void 0;
+    if (runtime) return runtime;
+    if (this.bindings().length > 0) throw runtimeFailure("IOS_RUNTIME_CONFLICT");
+    throw runtimeFailure("IOS_RUNTIME_NOT_READY");
+  }
+  listApps(token, signal) {
+    return this.resolveRuntimeForToken(token).listApps(token, signal);
+  }
+  installApp(token, ipaPath, signal) {
+    return this.resolveRuntimeForToken(token).installApp(token, ipaPath, signal);
+  }
+  uninstallApp(token, bundleId, signal) {
+    return this.resolveRuntimeForToken(token).uninstallApp(token, bundleId, signal);
+  }
   async control(action, signal, priorCleanupFailed = false) {
     checkCancelled(signal);
     if (action.kind === "status") {
@@ -55760,18 +56185,17 @@ function processStderr(code) {
 
 // src/ios/device-session.ts
 var MAX_RETIRED_TOKENS2 = 256;
-var unsupported = [
+var managedUnsupported = ["adb", "BACK", "helper-prepare", "recording"];
+var externalUnsupported = [
   "adb",
-  "wake",
   "BACK",
-  "ENTER",
   "helper-prepare",
   "recording",
   "app-list",
-  "app-terminate",
   "app-install",
   "app-uninstall"
 ];
+var externalUnsupportedWithoutRunnerId = [...externalUnsupported, "app-terminate"];
 var invalidatingCodes2 = /* @__PURE__ */ new Set([
   "WDA_UNAVAILABLE",
   "TRANSPORT_LOST",
@@ -55804,11 +56228,12 @@ async function awaitTargetQueue2(queue, signal) {
   checkCancelled(signal);
 }
 var IosMobileUseService = class {
-  constructor(configuredUrl, now = Date.now, runtime, optionalRuntime = false) {
+  constructor(configuredUrl, now = Date.now, runtime, optionalRuntime = false, configuredRunnerBundleId) {
     this.configuredUrl = configuredUrl;
     this.now = now;
     this.runtime = runtime;
     this.optionalRuntime = optionalRuntime;
+    this.configuredRunnerBundleId = configuredRunnerBundleId && iosBundleIdSchema.safeParse(configuredRunnerBundleId).success ? configuredRunnerBundleId : void 0;
     if (runtime) {
       runtime.onLost = (event) => this.handleRuntimeLost(event);
       this.iosRuntime = (action, signal) => this.controlRuntime(action, signal);
@@ -55830,6 +56255,7 @@ var IosMobileUseService = class {
   lifetime = new AbortController();
   closing;
   iosRuntime;
+  configuredRunnerBundleId;
   get prefersExternalSetup() {
     return this.configuredUrl !== void 0 && (!this.runtime || this.optionalRuntime && this.readyRuntimeBindings().length === 0);
   }
@@ -56342,7 +56768,21 @@ var IosMobileUseService = class {
             model: before.model,
             ...binding ? { udid: binding.udid } : {}
           },
-          capabilities: { tap: true, swipe: true, text: true, home: true, appLaunch: true, screenshot: true, unsupported }
+          capabilities: {
+            tap: true,
+            swipe: true,
+            text: true,
+            home: true,
+            enter: true,
+            wake: true,
+            appLaunch: true,
+            appTerminate: Boolean(binding || this.configuredRunnerBundleId),
+            appList: Boolean(binding),
+            appInstall: Boolean(binding),
+            appUninstall: Boolean(binding),
+            screenshot: true,
+            unsupported: binding ? managedUnsupported : this.configuredRunnerBundleId ? externalUnsupported : externalUnsupportedWithoutRunnerId
+          }
         };
       } catch (error62) {
         if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
@@ -56364,34 +56804,74 @@ var IosMobileUseService = class {
       }
     }, request);
   }
-  async capture(target, signal, includeScreenshot) {
-    await this.ensure(target, signal);
-    await target.wda.assertUnlocked(target.sessionId, signal);
+  async readContext(target, signal) {
+    const [ensureResult, unlockResult] = await Promise.allSettled([
+      this.ensure(target, signal),
+      target.wda.assertUnlocked(target.sessionId, signal)
+    ]);
+    if (ensureResult.status === "rejected") throw ensureResult.reason;
+    if (unlockResult.status === "rejected") throw unlockResult.reason;
+    const [screenResult, appResult] = await Promise.allSettled([
+      target.wda.screen(target.sessionId, signal),
+      target.wda.activeApp(target.sessionId, signal)
+    ]);
+    if (screenResult.status === "rejected") throw screenResult.reason;
+    if (appResult.status === "rejected") throw appResult.reason;
+    checkCancelled(signal);
+    return { display: screenResult.value, app: appResult.value };
+  }
+  requiresVisualGuard(action, previous) {
+    if (action.kind === "tap" || action.kind === "double_tap" || action.kind === "long_press") {
+      if ("elementRef" in action.target) return false;
+      const point = action.target;
+      const candidates = previous.nodes.filter((item) => item.element.clickable && containsPoint(item.element.bounds, point));
+      return candidates.length === 0;
+    }
+    if (action.kind === "swipe") {
+      if (action.elementRef) {
+        const index = previous.screen.observation.elements.findIndex((element) => element.ref === action.elementRef);
+        const surface2 = previous.nodes[index];
+        return Boolean(surface2 && !surface2.name);
+      }
+      const candidates = previous.nodes.filter((node2) => node2.element.scrollable && containsPoint(node2.element.bounds, action.from));
+      if (candidates.length > 1) return false;
+      const surface = candidates[0];
+      return !surface || !surface.name;
+    }
+    return false;
+  }
+  async capture(target, signal, includeScreenshot, readFocus = true) {
     const startedAt = new Date(this.now()).toISOString();
     const start = performance.now();
-    const display = await target.wda.screen(target.sessionId, signal);
-    const app = await target.wda.activeApp(target.sessionId, signal);
-    const hierarchyStart = performance.now();
-    const hierarchy = parseIosHierarchy(await target.wda.source(target.sessionId, signal), display.scale, app.bundleId, display);
-    const hierarchyDurationMs = Math.round(performance.now() - hierarchyStart);
-    const focus = hierarchy.nodes.some((node2) => node2.element.editable) ? await target.wda.focused(target.sessionId, signal) : null;
+    const { display, app } = await this.readContext(target, signal);
+    let hierarchyDurationMs = 0;
+    let screenshotDurationMs = null;
+    const sourcePromise = (async () => {
+      const hierarchyStart = performance.now();
+      const xml = await target.wda.source(target.sessionId, signal);
+      const parsed = parseIosHierarchy(xml, display.scale, app.bundleId, display);
+      hierarchyDurationMs = Math.round(performance.now() - hierarchyStart);
+      return parsed;
+    })();
+    const screenshotPromise = includeScreenshot ? (async () => {
+      const screenshotStart = performance.now();
+      const raw = await target.wda.screenshot(target.sessionId, signal);
+      const decoded = decodePng(raw);
+      if (decoded.width !== display.width || decoded.height !== display.height) throw wdaFailure("STALE_OBSERVATION");
+      screenshotDurationMs = Math.round(performance.now() - screenshotStart);
+      return raw;
+    })() : Promise.resolve(null);
+    const [sourceResult, screenshotResult] = await Promise.allSettled([sourcePromise, screenshotPromise]);
+    if (sourceResult.status === "rejected") throw sourceResult.reason;
+    if (screenshotResult.status === "rejected") throw screenshotResult.reason;
+    const hierarchy = sourceResult.value;
+    const image = screenshotResult.value;
+    const focus = readFocus && hierarchy.nodes.some((node2) => node2.element.editable) ? await target.wda.focused(target.sessionId, signal) : null;
     const focused = focus ? hierarchy.nodes.filter((node2) => node2.element.editable && matchesWdaElement(node2, focus, display.scale)) : [];
     if (focused.length === 1) {
       for (const node2 of hierarchy.nodes) if (node2.element.editable) node2.element.focused = node2 === focused[0];
     }
-    let image = null;
-    let screenshotDurationMs = null;
-    if (includeScreenshot) {
-      const screenshotStart = performance.now();
-      image = await target.wda.screenshot(target.sessionId, signal);
-      const decoded = decodePng(image);
-      if (decoded.width !== display.width || decoded.height !== display.height) throw wdaFailure("STALE_OBSERVATION");
-      screenshotDurationMs = Math.round(performance.now() - screenshotStart);
-    }
-    const afterApp = await target.wda.activeApp(target.sessionId, signal);
-    const afterDisplay = await target.wda.screen(target.sessionId, signal);
-    await target.wda.assertUnlocked(target.sessionId, signal);
-    await this.ensure(target, signal);
+    const { app: afterApp, display: afterDisplay } = await this.readContext(target, signal);
     if (app.bundleId !== afterApp.bundleId || app.pid !== afterApp.pid || JSON.stringify(display) !== JSON.stringify(afterDisplay)) throw wdaFailure("STALE_OBSERVATION");
     const createdAt = this.now();
     const warnings = [
@@ -56472,11 +56952,26 @@ var IosMobileUseService = class {
     }
   }
   async resolve(target, node2, scale, signal) {
-    const matches = (await target.wda.find(target.sessionId, node2.element.className, node2.name, signal)).filter((element2) => matchesWdaElement(node2, element2, scale));
+    const matches = (await target.wda.find(target.sessionId, node2.element.className, node2.name, signal, node2.element.label)).filter((element2) => matchesWdaElement(node2, element2, scale));
     const element = matches.length === 1 ? matches[0] : void 0;
     if (!element) throw wdaFailure("ELEMENT_CHANGED");
     await target.wda.assertHittable(target.sessionId, element.id, signal);
     return element;
+  }
+  async focusedEditor(target, previous, live, signal) {
+    const field = live.nodes.filter((node3) => node3.element.editable && node3.element.focused === true);
+    const node2 = field.length === 1 ? field[0] : void 0;
+    const before = node2 ? previous.nodes.find((item) => nodeSignature(item) === nodeSignature(node2)) : void 0;
+    if (!node2 || !before || !live.focus || !previous.focus || live.focus.id !== previous.focus.id) {
+      throw wdaFailure("ELEMENT_CHANGED");
+    }
+    this.verifyNode(previous, live, before);
+    await target.wda.assertHittable(target.sessionId, live.focus.id, signal);
+    const current = await target.wda.focused(target.sessionId, signal);
+    if (!current || current.id !== live.focus.id || !matchesWdaElement(node2, current, live.display.scale)) {
+      throw wdaFailure("ELEMENT_CHANGED");
+    }
+    return current;
   }
   async dispatch(target, action, previous, live, signal) {
     const refNode = (ref) => {
@@ -56484,7 +56979,7 @@ var IosMobileUseService = class {
       return previous.nodes[index];
     };
     const coordinateMode = () => {
-      if (!previous.screen.image || !live.screen.image) throw wdaFailure("CAPTURE_UNAVAILABLE");
+      if (!previous.screen.image) throw wdaFailure("CAPTURE_UNAVAILABLE");
     };
     const verifyStart = (point, swipe = false) => {
       const metadata = (snapshot) => JSON.stringify(snapshot.nodes.filter((node2) => (node2.element.clickable || swipe && node2.element.scrollable) && containsPoint(node2.element.bounds, point)).map(nodeSignature).sort());
@@ -56551,26 +57046,30 @@ var IosMobileUseService = class {
       }
       pointerActions = [move(action.from), down, move(action.to, action.durationMs), up];
     } else if (action.kind === "type_text") {
-      const field = live.nodes.filter((node3) => node3.element.editable && node3.element.focused === true);
-      const node2 = field.length === 1 ? field[0] : void 0;
-      const before = node2 ? previous.nodes.find((item) => nodeSignature(item) === nodeSignature(node2)) : void 0;
-      if (!node2 || !before || !live.focus || !previous.focus || live.focus.id !== previous.focus.id) {
-        throw wdaFailure("ELEMENT_CHANGED");
-      }
-      this.verifyNode(previous, live, before);
-      await target.wda.assertHittable(target.sessionId, live.focus.id, signal);
-      const current = await target.wda.focused(target.sessionId, signal);
-      if (!current || current.id !== live.focus.id || !matchesWdaElement(node2, current, live.display.scale)) {
-        throw wdaFailure("ELEMENT_CHANGED");
-      }
+      const current = await this.focusedEditor(target, previous, live, signal);
       await this.assertContext(target, live, signal);
       await target.wda.command(target.sessionId, "POST", `/element/${current.id}/value`, signal, { text: action.text });
       return;
     } else if (action.kind === "key") {
-      if (action.key !== "HOME") throw wdaFailure("UNSUPPORTED_OPERATION");
-      await this.assertContext(target, live, signal);
-      await target.wda.home(target.sessionId, signal);
-      return;
+      if (action.key === "HOME") {
+        await this.assertContext(target, live, signal);
+        await target.wda.home(target.sessionId, signal);
+        return;
+      }
+      if (action.key === "ENTER") {
+        if (await target.wda.isSecureFieldFocused(target.sessionId, signal)) {
+          throw new MobileUseError(
+            "TEXT_INPUT_UNSUPPORTED",
+            "Cannot press ENTER while a secure password field is focused.",
+            "Authenticate manually on the device; never submit credentials through automation."
+          );
+        }
+        await this.focusedEditor(target, previous, live, signal);
+        await this.assertContext(target, live, signal);
+        await target.wda.pressEnter(target.sessionId, signal);
+        return;
+      }
+      throw wdaFailure("UNSUPPORTED_OPERATION");
     } else {
       throw wdaFailure("UNSUPPORTED_OPERATION");
     }
@@ -56580,12 +57079,8 @@ var IosMobileUseService = class {
     });
   }
   async assertContext(target, snapshot, signal) {
-    await this.ensure(target, signal);
-    await target.wda.assertUnlocked(target.sessionId, signal);
-    const app = await target.wda.activeApp(target.sessionId, signal);
-    const display = await target.wda.screen(target.sessionId, signal);
+    const { app, display } = await this.readContext(target, signal);
     if (app.bundleId !== snapshot.app.bundleId || app.pid !== snapshot.app.pid || JSON.stringify(display) !== JSON.stringify(snapshot.display)) throw wdaFailure("STALE_OBSERVATION");
-    checkCancelled(signal);
   }
   act(token, observationId, input2, request) {
     return this.serializeTarget(token, async (target) => {
@@ -56596,18 +57091,27 @@ var IosMobileUseService = class {
       target.snapshot = void 0;
       const age = previous ? this.now() - previous.createdAt : -1;
       if (!previous || previous.screen.observation.observationId !== observationId || previous.screen.observation.targetToken !== token || age < 0 || age > OBSERVATION_MAX_AGE_MS) throw wdaFailure("STALE_OBSERVATION");
-      if (action.kind === "key" && action.key !== "HOME" || action.kind === "launch_app") throw wdaFailure("UNSUPPORTED_OPERATION");
+      if (action.kind === "key" && action.key !== "HOME" && action.key !== "ENTER" || action.kind === "launch_app") {
+        throw wdaFailure("UNSUPPORTED_OPERATION");
+      }
       if (action.kind === "type_text" && /[\u0000-\u001f\u007f-\u009f]/.test(action.text)) {
         throw new MobileUseError(
           "TEXT_INPUT_UNSUPPORTED",
           "iOS text input cannot contain control characters or line breaks.",
-          "Use non-sensitive plain text. Submit/Return, deletion and credential input are not supported."
+          "Use non-sensitive plain text. Use mobile_press_key with ENTER only when explicitly authorized; deletion and credential input are not supported."
         );
       }
       const signal = this.signal(target, request);
       const includeScreenshot = previous.screen.observation.screenshot.status !== "skipped";
-      const live = await this.capture(target, signal, includeScreenshot);
-      if (JSON.stringify(previous.display) !== JSON.stringify(live.display) || previous.app.bundleId !== live.app.bundleId || previous.app.pid !== live.app.pid) throw wdaFailure("STALE_OBSERVATION");
+      let live;
+      if (action.kind === "key" && action.key === "HOME") {
+        live = previous;
+      } else {
+        const needLiveScreenshot = includeScreenshot && this.requiresVisualGuard(action, previous);
+        const needLiveFocus = previous.focus !== null || action.kind === "type_text" || action.kind === "key" && action.key === "ENTER";
+        live = await this.capture(target, signal, needLiveScreenshot, needLiveFocus);
+        if (JSON.stringify(previous.display) !== JSON.stringify(live.display) || previous.app.bundleId !== live.app.bundleId || previous.app.pid !== live.app.pid) throw wdaFailure("STALE_OBSERVATION");
+      }
       try {
         await this.dispatch(target, action, previous, live, signal);
       } catch (error62) {
@@ -56660,6 +57164,194 @@ var IosMobileUseService = class {
       }
     }, request);
   }
+  resolveProtectedBundleIds(target) {
+    const protectedIds = /* @__PURE__ */ new Set(["com.apple.springboard", target.probe.runnerBundleId.toLowerCase()]);
+    if (target.runtimeToken) {
+      if (!this.runtime) return null;
+      let runnerBundleId;
+      try {
+        runnerBundleId = this.runtime.status({ runtimeToken: target.runtimeToken }).runnerBundleId;
+      } catch {
+        return null;
+      }
+      if (!runnerBundleId) return null;
+      protectedIds.add(runnerBundleId.toLowerCase());
+      return protectedIds;
+    }
+    if (!this.configuredRunnerBundleId) return null;
+    protectedIds.add(this.configuredRunnerBundleId.toLowerCase());
+    return protectedIds;
+  }
+  isProtectedBundleId(protectedIds, packageName) {
+    const normalized = packageName.toLowerCase();
+    return protectedIds.has(normalized) || normalized.endsWith(".xctrunner");
+  }
+  wake(token, request) {
+    return this.serializeTarget(token, async (target) => {
+      target.snapshot = void 0;
+      const signal = this.signal(target, request);
+      await this.ensure(target, signal);
+      const locked = await target.wda.isLocked(target.sessionId, signal);
+      if (!locked) {
+        await this.ensure(target, signal);
+        return { status: "awake-and-unlocked", keyguardDismissed: false };
+      }
+      let unlockFailed = false;
+      try {
+        await target.wda.unlock(target.sessionId, signal);
+      } catch (error62) {
+        const failure2 = publicError(error62);
+        if (invalidatingCodes2.has(failure2.code) || failure2.code === "CANCELLED") {
+          throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+        }
+        unlockFailed = true;
+      }
+      try {
+        const stillLocked = await target.wda.isLocked(target.sessionId, signal);
+        await this.ensure(target, signal);
+        if (stillLocked) {
+          throw new MobileUseError(
+            "MANUAL_UNLOCK_REQUIRED",
+            "Unlock the iPhone manually before observation or input.",
+            "Never send credentials or authentication screens to Copilot.",
+            false,
+            true
+          );
+        }
+        if (unlockFailed) {
+          throw new MobileUseError(
+            "WAKE_FAILED",
+            "The iOS device could not be unlocked through WDA.",
+            "Unlock the iPhone manually before observation or input. Never enter passcodes through automation.",
+            false,
+            true
+          );
+        }
+        return { status: "awake-and-unlocked", keyguardDismissed: true };
+      } catch (error62) {
+        const failure2 = publicError(error62);
+        if (unlockFailed && failure2.code !== "MANUAL_UNLOCK_REQUIRED" && !invalidatingCodes2.has(failure2.code) && failure2.code !== "CANCELLED") {
+          throw new MobileUseError(
+            "WAKE_FAILED",
+            "The iOS device could not be unlocked through WDA.",
+            "Unlock the iPhone manually before observation or input. Never enter passcodes through automation.",
+            false,
+            true
+          );
+        }
+        throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+      }
+    }, request);
+  }
+  listApps(token, request) {
+    return this.serializeTarget(token, async (target) => {
+      if (!this.runtime || !target.runtimeToken) throw wdaFailure("UNSUPPORTED_OPERATION");
+      const signal = this.signal(target, request);
+      await this.ensure(target, signal);
+      const result2 = await this.runtime.listApps(target.runtimeToken, signal);
+      await this.ensure(target, signal);
+      return result2;
+    }, request);
+  }
+  terminateApp(token, packageName, request) {
+    return this.serializeTarget(token, async (target) => {
+      if (!iosBundleIdSchema.safeParse(packageName).success) throw wdaFailure("INVALID_INPUT");
+      const protectedIds = this.resolveProtectedBundleIds(target);
+      if (!protectedIds) {
+        throw new MobileUseError(
+          "UNSUPPORTED_OPERATION",
+          "App termination requires a verified active WDA Runner Bundle ID so the Runner cannot be terminated.",
+          "Configure MOBILE_USE_IOS_RUNNER_BUNDLE_ID with the installed external WDA Runner Bundle ID, or use the managed USB iOS runtime.",
+          false,
+          false
+        );
+      }
+      target.snapshot = void 0;
+      if (this.isProtectedBundleId(protectedIds, packageName)) {
+        throw new MobileUseError(
+          "APP_TERMINATE_FAILED",
+          "Cannot terminate the active WDA Runner or system shell.",
+          "Choose a target business app Bundle ID.",
+          false,
+          false
+        );
+      }
+      const signal = this.signal(target, request);
+      await this.ensure(target, signal);
+      await target.wda.assertUnlocked(target.sessionId, signal);
+      try {
+        await target.wda.terminateApp(target.sessionId, packageName, signal);
+      } catch (error62) {
+        const failure2 = publicError(error62);
+        if (invalidatingCodes2.has(failure2.code) || failure2.code === "CANCELLED") {
+          throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+        }
+        throw wdaFailure("APP_TERMINATE_FAILED", true);
+      }
+      try {
+        const app = await target.wda.activeApp(target.sessionId, signal);
+        await this.ensure(target, signal);
+        if (app.bundleId === packageName) throw wdaFailure("APP_TERMINATE_FAILED", true);
+        return { platform: "ios", status: "terminated", packageName };
+      } catch (error62) {
+        const failure2 = publicError(error62);
+        throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+      }
+    }, request);
+  }
+  installApp(token, filePath, request) {
+    return this.serializeTarget(token, async (target) => {
+      if (!this.runtime || !target.runtimeToken) throw wdaFailure("UNSUPPORTED_OPERATION");
+      target.snapshot = void 0;
+      const signal = this.signal(target, request);
+      const resolved = await localIpaFile(filePath, signal);
+      await this.ensure(target, signal);
+      await this.runtime.installApp(target.runtimeToken, resolved, signal);
+      try {
+        await this.ensure(target, signal);
+        return { platform: "ios", status: "installed", packageName: null };
+      } catch (error62) {
+        const failure2 = publicError(error62);
+        throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+      }
+    }, request);
+  }
+  uninstallApp(token, packageName, request) {
+    return this.serializeTarget(token, async (target) => {
+      if (!this.runtime || !target.runtimeToken) throw wdaFailure("UNSUPPORTED_OPERATION");
+      if (!iosBundleIdSchema.safeParse(packageName).success) throw wdaFailure("INVALID_INPUT");
+      const protectedIds = this.resolveProtectedBundleIds(target);
+      if (!protectedIds) {
+        throw new MobileUseError(
+          "APP_UNINSTALL_FAILED",
+          "Cannot verify the active WDA Runner Bundle ID.",
+          "Inspect the managed iOS runtime status before uninstalling apps.",
+          false,
+          false
+        );
+      }
+      target.snapshot = void 0;
+      if (this.isProtectedBundleId(protectedIds, packageName)) {
+        throw new MobileUseError(
+          "APP_UNINSTALL_FAILED",
+          "Cannot uninstall the active WDA Runner or system shell.",
+          "Choose a user-installed business app Bundle ID.",
+          false,
+          false
+        );
+      }
+      const signal = this.signal(target, request);
+      await this.ensure(target, signal);
+      await this.runtime.uninstallApp(target.runtimeToken, packageName, signal);
+      try {
+        await this.ensure(target, signal);
+        return { platform: "ios", status: "uninstalled", packageName };
+      } catch (error62) {
+        const failure2 = publicError(error62);
+        throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+      }
+    }, request);
+  }
   rejectSelected(token, signal) {
     return this.serializeTarget(token, async () => {
       throw wdaFailure("UNSUPPORTED_OPERATION");
@@ -56670,25 +57362,10 @@ var IosMobileUseService = class {
       throw wdaFailure("UNSUPPORTED_OPERATION");
     }, signal);
   }
-  wake(token, signal) {
-    return this.rejectSelected(token, signal);
-  }
   prepareGestures(token, signal) {
     return this.rejectSelected(token, signal);
   }
   prepareTextInput(token, signal) {
-    return this.rejectSelected(token, signal);
-  }
-  listApps(token, signal) {
-    return this.rejectSelected(token, signal);
-  }
-  terminateApp(token, _app, signal) {
-    return this.rejectSelected(token, signal);
-  }
-  installApp(token, _file2, signal) {
-    return this.rejectSelected(token, signal);
-  }
-  uninstallApp(token, _app, signal) {
     return this.rejectSelected(token, signal);
   }
   screenRecording(token, _action, signal) {
@@ -57625,7 +58302,9 @@ function createMobileService(environment = process.env, options = {}) {
   const androidService = new MobileUseService(new AdbClient(environment));
   const rawIosMode = environment.MOBILE_USE_IOS_RUNTIME;
   const iosMode = rawIosMode ?? "managed";
-  const iosService = iosMode === "external" ? new IosMobileUseService(environment.MOBILE_USE_WDA_URL) : new IosMobileUseService(
+  const rawRunnerBundleId = environment.MOBILE_USE_IOS_RUNNER_BUNDLE_ID;
+  const configuredRunnerBundleId = rawRunnerBundleId && iosBundleIdSchema.safeParse(rawRunnerBundleId).success ? rawRunnerBundleId : void 0;
+  const iosService = iosMode === "external" ? new IosMobileUseService(environment.MOBILE_USE_WDA_URL, Date.now, void 0, false, configuredRunnerBundleId) : new IosMobileUseService(
     environment.MOBILE_USE_WDA_URL,
     Date.now,
     new ManagedIosRuntimePool(
@@ -57635,7 +58314,8 @@ function createMobileService(environment = process.env, options = {}) {
       },
       options.iosUsb
     ),
-    rawIosMode === void 0
+    rawIosMode === void 0,
+    configuredRunnerBundleId
   );
   return new MultiPlatformMobileService(androidService, iosService, {
     hasExplicitIosConfig: Boolean(
@@ -57819,8 +58499,8 @@ var multiDeviceIsolationInstructions = joinPrompt([
 var platformCapabilityInstructions = joinPrompt([
   "Use mobile_observe, mobile_tap, mobile_swipe, mobile_press_key, mobile_input_text, and mobile_app_management across selected targets according to each target's platform capabilities.",
   "Android targets support tap/long_press/double_tap (with approved gesture-helper prepare), swipe, BACK/HOME/ENTER, ASCII and prepared-helper Unicode text input (appended at end of active focused EditText; window IDs are capture-local and pointerTarget buttons preserve native clickable flags; background node focus does not authorize typing), mobile_wake (waking and verified unsecured-keyguard dismissal), mobile_screen_recording (capabilities/start/status/stop silent MP4), and mobile_app_management (list/foreground/launch/terminate/install/uninstall).",
-  "iOS targets use WebDriverAgent over screenshot-pixel coordinates (converted to iOS points), support tap/long_press/double_tap and Unicode text input at the current cursor without helper prepare, support HOME only (never BACK or ENTER), and support mobile_app_management foreground/launch by exact Bundle ID.",
-  "mobile_wake, mobile_screen_recording, helper prepare, BACK/ENTER, and app list/terminate/install/uninstall are Android-only and fail explicitly on iOS targets; never simulate iOS BACK with a guessed swipe or start unapproved recording streams.",
+  "iOS targets use WebDriverAgent over screenshot-pixel coordinates (converted to iOS points), support tap/long_press/double_tap and Unicode text input at the current cursor without helper prepare, support HOME and ENTER (never BACK; ENTER requires an unchanged focused non-password native editor and never submits prohibited iOS actions), support mobile_wake (verifying unlocked state and dismissing only an unsecured lock screen), and support mobile_app_management foreground/launch/terminate by exact Bundle ID plus managed-USB list/install(.ipa)/uninstall (external-WDA-only targets reject list/install/uninstall).",
+  "mobile_screen_recording, mobile_start_adb_server, helper prepare, and BACK are Android-only and fail explicitly on iOS targets; never simulate iOS BACK with a guessed swipe or start unapproved recording streams.",
   "In screenshot-free mode (includeScreenshot: false), neither platform captures images during observation, input revalidation, or post-action results; coordinate gestures are blocked without screenshots.",
   "Pointer gestures enforce metadata-first guards and local visual fallback bounds ({x,y,width,height}) where supported; changed, disabled, or ambiguous controls never fall back to pixels, and stale observations are never proof of an app security block. Never replay uncertain mutations or inputs."
 ]);
@@ -57889,8 +58569,8 @@ var multiPlatformToolPrompts = {
   mobile_wake: {
     title: "Wake device",
     description: joinPrompt([
-      "Android targets only: wake the selected Android phone and dismiss only a verified unsecured lock screen within the user's authorized task without a separate wake approval prompt.",
-      "Requires targetToken without observationId and invalidates that device's prior observations. MANUAL_UNLOCK_REQUIRED requires manual user authentication. Fails with UNSUPPORTED_OPERATION on iOS targets; never attempt WDA unlock."
+      "Wake the selected Android or iOS device and dismiss only a verified unsecured lock screen within the user's authorized task without a separate wake approval prompt.",
+      "Requires targetToken without observationId and invalidates that device's prior observations. MANUAL_UNLOCK_REQUIRED requires manual user authentication; never enter PINs, passcodes, or biometrics through automation."
     ])
   },
   mobile_tap: {
@@ -57912,7 +58592,7 @@ var multiPlatformToolPrompts = {
     title: "Back / Home / Enter",
     description: joinPrompt([
       "Press one key on the targetToken's device using its latest observationId (<= 120s old, consumed on attempt) and return the next observation in the same screenshot mode.",
-      "Android supports BACK, HOME, and ENTER (require specific authorization before consequential ENTER submissions). iOS supports HOME only and rejects BACK/ENTER; never substitute a guessed swipe for BACK."
+      "Android supports BACK, HOME, and ENTER (require specific authorization before consequential ENTER submissions). iOS supports HOME and ENTER (only in an unchanged, focused non-password native editor; never use ENTER on iOS to submit credentials, forms, messages, purchases, or permissions) and rejects BACK; never substitute a guessed swipe for BACK."
     ])
   },
   mobile_input_text: {
@@ -57935,7 +58615,7 @@ var multiPlatformToolPrompts = {
     description: joinPrompt([
       "Manage apps on the selected targetToken without screenshots or observationId; mutations invalidate that target's prior observations.",
       "Android supports list, foreground, launch, terminate (requires specific or scoped session consent), install (local .apk, one-action explicit approval), and uninstall (deletes current-user app data, one-action explicit approval) using Android packageName.",
-      "iOS supports foreground and launch only using exact iOS Bundle ID in packageName; list, terminate, install, and uninstall fail explicitly on iOS. Never retry uncertain mutations."
+      "iOS supports foreground, launch, and terminate (via WDA, requires specific or scoped session consent, protecting the active WDA Runner and SpringBoard; external-WDA targets require MOBILE_USE_IOS_RUNNER_BUNDLE_ID for terminate so the Runner identity can be verified) using exact iOS Bundle ID in packageName, plus managed-USB list, install (local signed .ipa, one-action explicit approval), and uninstall (one-action explicit approval, protecting the active Runner); list/install/uninstall fail with UNSUPPORTED_OPERATION on external-WDA-only targets. Never retry uncertain mutations."
     ])
   }
 };
