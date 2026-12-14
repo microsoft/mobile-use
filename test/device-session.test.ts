@@ -1511,4 +1511,32 @@ test("retail Android wireless selection qualifies via mDNS and deduplicates USB-
   assert.deepEqual(adb.inputs.map((call) => call.args.slice(0, 2)), [["-t", "12"]]);
 });
 
+test("multi-display screenshot resolution failure degrades screenshot to CAPTURE_UNAVAILABLE while preserving hierarchy", async (t) => {
+  const { adb, service } = harness(t);
+  const warning = [
+    "[Warning] Multiple displays were found, but no display id was specified! Defaulting to the first display found.",
+    "A display ID can be specified with the -d option.",
+    'See "dumpsys SurfaceFlinger --display-id" for valid display IDs.',
+    "",
+  ].join("\n");
+  adb.handler = (call) => {
+    const command = call.args.slice(2).join(" ");
+    if (command === "exec-out screencap -p") {
+      // Mismatched dimensions from the wrong physical panel; must not trigger STALE_OBSERVATION.
+      return Buffer.concat([Buffer.from(warning), png(200, 100)]);
+    }
+    if (command === "shell dumpsys -t 2 display") {
+      return Buffer.from("Logical Displays: size=0\n");
+    }
+    return undefined;
+  };
+  const selected = await service.selectDevice(USB);
+  const screen = await service.observe(selected.targetToken);
+  assert.equal(screen.observation.screenshot.status, "unavailable");
+  assert.equal(screen.observation.screenshot.error?.code, "CAPTURE_UNAVAILABLE");
+  assert.equal(screen.observation.hierarchy.status, "ok");
+  assert.ok(screen.observation.elements.length > 0);
+});
+
+
 
