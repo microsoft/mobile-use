@@ -58718,7 +58718,7 @@ var multiPlatformPromptPack = {
 };
 
 // package.json
-var package_default = { version: "0.2.0" };
+var package_default = { version: "0.2.1" };
 
 // src/tools-common.ts
 var SERVER_NAME = "mobile-use";
