@@ -13,10 +13,10 @@ export const multiPlatformDeviceSelectionInstructions = joinPrompt([
 export const multiPlatformHostSetup: MultiPlatformSetupGuidance = {
   stage: "host-setup",
   steps: [
-    "Clarify whether the user wants to connect an Android 11+ device, an iOS 17+ device, or both simultaneously, and guide only the missing host prerequisites for their requested platform(s).",
+    "Clarify whether the user wants to connect an Android 11+ device, an iOS 17+ device (or iOS 18+ signing-free CoreDevice), or both simultaneously, and guide only the missing host prerequisites for their requested platform(s).",
     "For Android: install Android SDK Platform-Tools (or locate Android Studio's SDK platform-tools) so adb is available, enable Developer options and USB or modern Wireless debugging on the phone, and use mobile_start_adb_server if the local ADB server at 127.0.0.1:5037 is not running.",
-    "For iOS (managed USB): use Apple USB services on Windows or macOS with go-ios v1.3.2, a physical iOS 17.4.1+ device with Developer Mode enabled, and MOBILE_USE_IOS_RUNNER_BUNDLE_ID set to a user-signed WebDriverAgent .xctrunner bundle ID; then prepare the chosen ios:usb:<UDID> endpoint via mobile_ios_runtime.",
-    "For iOS (external WDA): start a dedicated user-signed WebDriverAgent Runner and local port forwarding, set MOBILE_USE_WDA_URL to its http://127.0.0.1:<port> endpoint, and reopen Copilot.",
+    "For iOS 18+ (signing-free CoreDevice USB on macOS): set MOBILE_USE_IOS_RUNTIME=coredevice on macOS with Xcode 16+ (Xcode 27+ for pure-USB iOS 27+ UniversalHID; Bluetooth pairing + AssistiveTouch on iOS 18–26), enable Developer Mode and Trust This Computer on the USB-connected iPhone, and select its ready ios:usb:<UDID> endpoint directly without WebDriverAgent signing or mobile_ios_runtime.",
+    "For iOS 17.4.1+ (managed USB or external WDA): use go-ios v1.3.2 with MOBILE_USE_IOS_RUNNER_BUNDLE_ID and mobile_ios_runtime on Windows/macOS, or start a dedicated user-signed WebDriverAgent Runner and set MOBILE_USE_WDA_URL to http://127.0.0.1:<port>.",
   ],
 };
 

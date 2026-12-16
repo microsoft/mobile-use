@@ -406,7 +406,7 @@ for (const mode of ["legacy", "auto"]) {
   });
 }
 
-for (const runtime of ["external", "managed"]) {
+for (const runtime of ["external", "managed", "coredevice"]) {
   test(`copied plugin registers all 13 multi-platform tools under ${runtime} iOS runtime and ignores leftover MOBILE_USE_PLATFORM`, async (t) => {
     const copied = await mkdtemp(path.join(tmpdir(), "mobile-use ios plugin with spaces "));
     let client;
@@ -429,7 +429,9 @@ for (const runtime of ["external", "managed"]) {
         MOBILE_USE_IOS_RUNTIME: runtime,
         ...(runtime === "external"
           ? { MOBILE_USE_WDA_URL: "http://127.0.0.1:1" }
-          : { MOBILE_USE_IOS_RUNNER_BUNDLE_ID: "example.runner.xctrunner" }),
+          : runtime === "managed"
+            ? { MOBILE_USE_IOS_RUNNER_BUNDLE_ID: "example.runner.xctrunner" }
+            : {}),
       },
       stderr: "pipe",
     });

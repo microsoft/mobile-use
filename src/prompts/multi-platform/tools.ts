@@ -14,7 +14,7 @@ export const multiPlatformToolPrompts: Readonly<Record<CoreToolName | "mobile_io
   mobile_doctor: {
     title: "Check mobile setup",
     description: joinPrompt([
-      "Start here on first use: diagnose Android (Platform-Tools/ADB) and iOS (managed go-ios v1.3.2 USB runtime or configured local WDA) host readiness (or pass optional platform='android'|'ios') and return next-step setup guidance.",
+      "Start here on first use: diagnose Android (Platform-Tools/ADB) and iOS (signing-free CoreDevice USB on iOS 18+, managed go-ios v1.3.2 USB runtime, or configured local WDA) host readiness (or pass optional platform='android'|'ios') and return next-step setup guidance.",
       "Read-only host/status check only: never starts servers/tunnels, installs software, pairs, signs, captures screens, or creates device sessions.",
       "One unconfigured platform does not block a ready platform; follow with mobile_list_devices.",
     ]),
@@ -24,7 +24,7 @@ export const multiPlatformToolPrompts: Readonly<Record<CoreToolName | "mobile_io
     title: "List devices",
     description: joinPrompt([
       "List connected Android ADB endpoints and available iOS USB/WDA endpoints (or pass optional platform='android'|'ios') with platform labels, states, and setup guidance.",
-      "Discovery is read-only: never starts runtimes, installs Runners, pairs devices, or creates sessions. Unready USB iOS endpoints require explicit mobile_ios_runtime startup before selection.",
+      "Discovery is read-only: never starts runtimes, installs Runners, pairs devices, or creates sessions. Ready CoreDevice USB endpoints select directly; unready managed-WDA USB endpoints require explicit mobile_ios_runtime startup before selection.",
       multiPlatformDeviceSelectionInstructions,
     ]),
   },
@@ -33,7 +33,7 @@ export const multiPlatformToolPrompts: Readonly<Record<CoreToolName | "mobile_io
     description: joinPrompt([
       multiPlatformDeviceSelectionInstructions,
       "Select an exact endpointId from mobile_list_devices and return an isolated targetToken without invalidating other distinct physical devices.",
-      "Qualifies real Android 11+ hardware/wireless transport on Android, or creates an exclusive owned WDA session on physical iOS 17+ hardware (rejecting foreign sessions). Re-selecting the same physical device invalidates only its prior token.",
+      "Qualifies real Android 11+ hardware/wireless transport on Android, binds a signing-free CoreDevice USB session on physical iOS 18+ hardware (pure USB UniversalHID on iOS 27+/Xcode 27+ or USB + macOS Bluetooth HID on iOS 18–26), or creates an exclusive owned WDA session on physical iOS 17+ hardware (rejecting foreign sessions). Re-selecting the same physical device invalidates only its prior token.",
     ]),
   },
   mobile_observe: {
@@ -84,7 +84,7 @@ export const multiPlatformToolPrompts: Readonly<Record<CoreToolName | "mobile_io
   mobile_screen_recording: {
     title: "Screen recording",
     description: joinPrompt([
-      "Android targets only: check native capabilities, start, inspect status, or stop/export a silent primary-display MP4 for the selected Android targetToken (unsupported on iOS targets).",
+      "Android targets and signing-free CoreDevice iOS 18+ USB targets (Android targets only when using WDA-backed iOS runtimes): check native capabilities, start, inspect status, or stop/export a silent primary-display MP4 for the selected targetToken.",
       androidToolPrompts.mobile_screen_recording.description,
     ]),
   },
@@ -93,7 +93,7 @@ export const multiPlatformToolPrompts: Readonly<Record<CoreToolName | "mobile_io
     description: joinPrompt([
       "Manage apps on the selected targetToken without screenshots or observationId; mutations invalidate that target's prior observations.",
       "Android supports list, foreground, launch, terminate (requires specific or scoped session consent), install (local .apk, one-action explicit approval), and uninstall (deletes current-user app data, one-action explicit approval) using Android packageName.",
-      "iOS supports foreground, launch, and terminate (via WDA, requires specific or scoped session consent, protecting the active WDA Runner and SpringBoard; external-WDA targets require MOBILE_USE_IOS_RUNNER_BUNDLE_ID for terminate so the Runner identity can be verified) using exact iOS Bundle ID in packageName, plus managed-USB list, install (local signed .ipa, one-action explicit approval), and uninstall (one-action explicit approval, protecting the active Runner); list/install/uninstall fail with UNSUPPORTED_OPERATION on external-WDA-only targets. Never retry uncertain mutations.",
+      "iOS supports foreground, launch, and terminate (requires specific or scoped session consent, protecting SpringBoard and any active WDA Runner; external-WDA targets require MOBILE_USE_IOS_RUNNER_BUNDLE_ID for terminate so the Runner identity can be verified) using exact iOS Bundle ID in packageName, plus CoreDevice USB (.app/.ipa) and managed-USB (.ipa) list, install (one-action explicit approval), and uninstall (one-action explicit approval); list/install/uninstall fail with UNSUPPORTED_OPERATION on external-WDA-only targets. Never retry uncertain mutations.",
     ]),
   },
 };

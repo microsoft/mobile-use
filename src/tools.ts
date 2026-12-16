@@ -3,7 +3,7 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { publicError } from "./errors.js";
 import { iosRuntimeActionSchema } from "./ios/runtime.js";
-import { getIosErrorBinding, setupForIosError } from "./ios/setup.js";
+import { getIosErrorBinding, setupForIosError, type IosSetupBinding } from "./ios/setup.js";
 import { iosBundleIdSchema } from "./ios/wda.js";
 import type { MobilePlatform, MultiPlatformService } from "./mobile-service.js";
 import { getRoutedErrorContext, MultiPlatformFailureError } from "./multi-platform-service.js";
@@ -39,7 +39,7 @@ const multiPlatformAppIdSchema = z.union([packageNameSchema, iosBundleIdSchema])
 
 async function safelyMultiPlatform(
   operation: () => Promise<CallToolResult>,
-  defaultIosManaged: () => boolean,
+  defaultIosManaged: () => IosSetupBinding,
   platformHint?: MobilePlatform,
 ): Promise<CallToolResult> {
   try {
@@ -74,7 +74,11 @@ export function createMobileUseServer(service: MultiPlatformService): McpServer 
     { instructions: prompts.instructions },
   );
   const execute = (operation: () => Promise<CallToolResult>, platformHint?: MobilePlatform) =>
-    safelyMultiPlatform(operation, () => service.defaultIosManaged ?? service.iosManaged, platformHint);
+    safelyMultiPlatform(
+      operation,
+      () => service.defaultIosMode ?? service.defaultIosManaged ?? service.iosManaged,
+      platformHint,
+    );
 
   server.registerTool("mobile_ios_runtime", {
     ...prompts.tools.mobile_ios_runtime,

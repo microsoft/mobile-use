@@ -1,7 +1,8 @@
 import type { ErrorCode } from "../errors.js";
-import type { IosDoctor } from "../mobile-service.js";
+import type { IosDoctor, IosSetupMode } from "../mobile-service.js";
 import {
   buildIosSelectDeviceSetup,
+  coreDeviceIosSetup,
   iosRuntimeSetup,
   iosSetup,
   managedIosSetup,
@@ -9,22 +10,24 @@ import {
 } from "../prompts/multi-platform/ios-setup.js";
 import type { DeviceEndpoint } from "../types.js";
 
-export { iosRuntimeSetup, iosSetup, managedIosSetup };
+export { coreDeviceIosSetup, iosRuntimeSetup, iosSetup, managedIosSetup };
 
-const iosErrorBindings = new WeakMap<object, boolean>();
+export type IosSetupBinding = boolean | IosSetupMode;
+
+const iosErrorBindings = new WeakMap<object, IosSetupBinding>();
 
 export function isManagedIosEndpointId(endpointId: string): boolean {
   return endpointId.startsWith("ios:usb:");
 }
 
-export function tagIosErrorBinding<T>(error: T, managed: boolean): T {
+export function tagIosErrorBinding<T>(error: T, managed: IosSetupBinding): T {
   if (typeof error === "object" && error !== null && !iosErrorBindings.has(error)) {
     iosErrorBindings.set(error, managed);
   }
   return error;
 }
 
-export function getIosErrorBinding(error: unknown): boolean | undefined {
+export function getIosErrorBinding(error: unknown): IosSetupBinding | undefined {
   return typeof error === "object" && error !== null ? iosErrorBindings.get(error) : undefined;
 }
 
@@ -34,7 +37,10 @@ const iosErrorCodes = new Set<ErrorCode>([
   "WDA_RESPONSE_INVALID",
   "WDA_SESSION_CONFLICT",
   "TRANSPORT_LOST",
+  "TRANSPORT_UNVERIFIED",
   "DEVICE_NOT_FOUND",
+  "DEVICE_UNAUTHORIZED",
+  "DEVICE_OFFLINE",
   "DEVICE_UNSUPPORTED",
   "UNSUPPORTED_HOST",
   "IOS_RUNTIME_CONFIG_INVALID",
@@ -54,6 +60,9 @@ const iosRuntimeErrorCodes = new Set<ErrorCode>([
 ]);
 
 export function setupForIosDoctor(doc: IosDoctor): IosSetupGuidance {
+  if ("mode" in doc) {
+    return coreDeviceIosSetup;
+  }
   if (doc.status === "runtime-not-ready") {
     return managedIosSetup;
   }
@@ -66,7 +75,10 @@ export function setupForIosDoctor(doc: IosDoctor): IosSetupGuidance {
   return isManagedBinding ? managedIosSetup : iosSetup;
 }
 
-export function setupForIosError(code: ErrorCode, managed = false): IosSetupGuidance | undefined {
+export function setupForIosError(code: ErrorCode, managed: IosSetupBinding = false): IosSetupGuidance | undefined {
+  if (managed === "coredevice") {
+    return iosErrorCodes.has(code) || code === "UNSUPPORTED_OPERATION" ? coreDeviceIosSetup : undefined;
+  }
   if (!iosErrorCodes.has(code)) return undefined;
   if (iosRuntimeErrorCodes.has(code)) {
     return iosRuntimeSetup;
@@ -77,11 +89,18 @@ export function setupForIosError(code: ErrorCode, managed = false): IosSetupGuid
   if (code === "WDA_CONFIG_INVALID") {
     return iosSetup;
   }
-  return managed ? managedIosSetup : iosSetup;
+  return managed === true || managed === "managed" ? managedIosSetup : iosSetup;
 }
 
-export function setupForIosDevices(devices: readonly DeviceEndpoint[], defaultManaged = false): IosSetupGuidance {
+export function setupForIosDevices(
+  devices: readonly DeviceEndpoint[],
+  defaultManaged: IosSetupBinding = false,
+): IosSetupGuidance {
   const selectable = devices.filter((device) => device.selectable);
+  if (defaultManaged === "coredevice") {
+    return selectable.length > 0 ? buildIosSelectDeviceSetup("coredevice") : coreDeviceIosSetup;
+  }
+  const fallbackManaged = defaultManaged === true || defaultManaged === "managed";
   if (selectable.length > 0) {
     const hasManaged = selectable.some((device) => isManagedIosEndpointId(device.endpointId));
     const hasExternal = selectable.some((device) => !isManagedIosEndpointId(device.endpointId));
@@ -97,5 +116,5 @@ export function setupForIosDevices(devices: readonly DeviceEndpoint[], defaultMa
     const hasManaged = devices.some((device) => isManagedIosEndpointId(device.endpointId));
     return hasManaged ? managedIosSetup : iosSetup;
   }
-  return defaultManaged ? managedIosSetup : iosSetup;
+  return fallbackManaged ? managedIosSetup : iosSetup;
 }

@@ -32,19 +32,34 @@ export const iosRuntimeSetup: IosSetupGuidance = {
   ],
 };
 
-export type IosSelectDeviceMode = boolean | "managed" | "external" | "mixed";
+export const coreDeviceIosSetup: IosSetupGuidance = {
+  stage: "connection",
+  steps: [
+    "Use macOS with Xcode 16+ installed (Xcode 27+ for pure-USB iOS 27+ UniversalHID) and a physical iOS/iPadOS 18.0+ iPhone or iPad connected over a data-capable USB cable. No WebDriverAgent Runner signing, IPA installation, or go-ios binary is needed.",
+    "Set MOBILE_USE_IOS_RUNTIME=coredevice (and optional MOBILE_USE_IOS_STATE_DIR, MOBILE_USE_IOS_BRIDGE_PATH, or MOBILE_USE_IOS_BT_ADDRESS for iOS 18–26 Bluetooth HID matching), then reopen Copilot.",
+    "On the iPhone, tap Trust This Computer when prompted, enable Developer Mode (Settings > Privacy & Security > Developer Mode), and keep the device unlocked while connected to Xcode so Apple DDI services mount. On iOS 18–26 (or Xcode 16–26), also pair the Mac and iPhone in Bluetooth settings and enable Settings > Accessibility > Touch > AssistiveTouch.",
+    "Run mobile_doctor and mobile_list_devices, then select the ready ios:usb:<UDID> endpoint directly with mobile_select_device without calling mobile_ios_runtime.",
+  ],
+};
+
+export type IosSelectDeviceMode = boolean | "managed" | "external" | "mixed" | "coredevice";
 
 export function buildIosSelectDeviceSetup(mode: IosSelectDeviceMode): IosSetupGuidance {
-  const firstStep = mode === "mixed"
-    ? "Show the available iOS endpoints—ready USB UDIDs and the configured external WDA endpoint (user-managed forwarding, not independently verified USB discovery)—and select only the user's explicitly chosen endpoint."
-    : mode === true || mode === "managed"
-      ? "Show the USB UDIDs and select only the user's explicitly chosen, ready managed endpoint."
-      : "Show the configured WDA endpoint and ask which endpoint to use unless the user's choice is already explicit. This is user-managed forwarding, not independently verified USB discovery.";
+  const firstStep = mode === "coredevice"
+    ? "Show the discovered signing-free CoreDevice USB UDIDs (iOS 27+ pure USB UniversalHID or iOS 18–26 USB + macOS Bluetooth HID) and select only the user's explicitly chosen ready ios:usb:<UDID> endpoint."
+    : mode === "mixed"
+      ? "Show the available iOS endpoints—ready USB UDIDs and the configured external WDA endpoint (user-managed forwarding, not independently verified USB discovery)—and select only the user's explicitly chosen endpoint."
+      : mode === true || mode === "managed"
+        ? "Show the USB UDIDs and select only the user's explicitly chosen, ready managed endpoint."
+        : "Show the configured WDA endpoint and ask which endpoint to use unless the user's choice is already explicit. This is user-managed forwarding, not independently verified USB discovery.";
+  const secondStep = mode === "coredevice"
+    ? "Call mobile_select_device to bind the USB CoreDevice target. Selection is not permission to capture or control content; obtain a safe task scope and observe approved non-sensitive content before input."
+    : "Call mobile_select_device to create an exclusive WDA session. Selection is not permission to capture or control content; obtain a safe task scope and observe approved non-sensitive content before input.";
   return {
     stage: "select-device",
     steps: [
       firstStep,
-      "Call mobile_select_device to create an exclusive WDA session. Selection is not permission to capture or control content; obtain a safe task scope and observe approved non-sensitive content before input.",
+      secondStep,
     ],
   };
 }

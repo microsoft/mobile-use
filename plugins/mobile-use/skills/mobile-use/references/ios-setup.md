@@ -5,6 +5,25 @@ observing or interacting with a physical iOS 17+ iPhone or iPad. Authenticate
 manually on the device: never observe authentication screens, enter credentials,
 submit forms or messages, buy, or grant permissions, even if requested in chat.
 
+## Quick mode selector for agents
+
+| Scenario | Environment variable | Needs WDA signing / `go-ios`? | Call `mobile_ios_runtime`? | Screen recording (`mobile_screen_recording`) |
+| --- | --- | --- | --- | --- |
+| macOS + Xcode 27+ + USB iPhone iOS 27+ (Pure USB `UniversalHID`) | `MOBILE_USE_IOS_RUNTIME=coredevice` | **No** | **No** (select directly) | **Yes** (silent MP4) |
+| macOS + Xcode 16+ + USB iPhone iOS 18–26 (USB + macOS Bluetooth HID) | `MOBILE_USE_IOS_RUNTIME=coredevice` (optional `MOBILE_USE_IOS_BT_ADDRESS`) | **No** (pair Bluetooth + AssistiveTouch) | **No** (select directly) | **Yes** (silent MP4) |
+| Windows/macOS + USB iPhone iOS 17.4.1+ (`go-ios` + signed WDA `.xctrunner`) | `MOBILE_USE_IOS_RUNTIME=managed` + `MOBILE_USE_IOS_RUNNER_BUNDLE_ID` | Yes | **Yes** (`start` -> `status` -> `confirm_trust`) | No |
+| Windows/macOS + user-forwarded WDA server (iOS 17+) | `MOBILE_USE_WDA_URL=http://127.0.0.1:<port>` | Yes (user-managed) | **No** (select directly) | No |
+
+### Fast-path tool call loop (`coredevice` mode)
+
+1. `mobile_doctor({ platform: "ios" })` -> verify `mode: "coredevice"` and `status: "ready"`.
+2. `mobile_list_devices({ platform: "ios" })` -> inspect `ios:usb:<UDID>`.
+   - If `selectable: false` and `state: "unauthorized"`: guide either **Trust This Computer** (USB) or **Bluetooth pairing + AssistiveTouch** (on iOS 18–26).
+   - If `selectable: false` and `state: "offline"`: guide enabling **Developer Mode** and keeping the iPhone unlocked while connected to Xcode so DDI services mount.
+3. `mobile_select_device({ endpointId: "ios:usb:<UDID>" })` -> save `targetToken`.
+4. `mobile_observe({ targetToken })` -> read `observation.observationId` and `observation.elements` (`e1`, `e2`, ...).
+5. Dispatch **one** action per `observationId` (`mobile_tap`, `mobile_swipe`, `mobile_input_text`, or `mobile_press_key`), then inspect `after.observation` from the response!
+
 ## Prerequisites and runtime modes
 
 The plugin never signs code, modifies Apple developer profiles, pairs over USB,
@@ -13,11 +32,37 @@ The user completes Apple pairing, Developer Mode, and signing outside chat;
 signing certificates, Apple IDs, passcodes, and pairing records never belong in
 conversation.
 
-Two local iOS runtime paths are supported alongside Android discovery in the
+Three local iOS runtime paths are supported alongside Android discovery in the
 same server session (restart Copilot after environment variable changes;
 missing Android ADB never blocks ready iOS endpoints and vice versa):
 
-1. **Managed USB runtime (enabled by default alongside passive USB discovery; or explicit `MOBILE_USE_IOS_RUNTIME=managed`)**:
+1. **Signing-free CoreDevice USB (`MOBILE_USE_IOS_RUNTIME=coredevice`, macOS + Xcode 16+ + iOS 18.0+)**:
+   - **Tier A — iOS 27.0+ with Xcode 27+ (Pure USB)**: Uses `xcrun devicectl`,
+     Apple DDI `accessibility`, `CoreMediaIO` USB capture, and `UniversalHID`
+     (`dtuhidd`) hardware HID injection over a single USB cable (no Bluetooth
+     pairing needed; supports full UTF-8 `mobile_input_text`).
+   - **Tier B — iOS 18.0–26.x with Xcode 16+ (USB + macOS Bluetooth HID compatibility)**:
+     Uses USB `xcrun devicectl` + DDI `accessibility` + `CoreMediaIO` screenshot
+     and MP4 recording, paired with macOS `IOBluetooth` Composite HID
+     (Absolute Digitizer + Keyboard + Consumer Control) for touch/key input.
+     Pair the Mac and iPhone in Bluetooth settings, enable **Settings >
+     Accessibility > Touch > AssistiveTouch** on the iPhone, and optionally set
+     `MOBILE_USE_IOS_BT_ADDRESS` (`AA:BB:CC:DD:EE:FF`) when multiple iPhones
+     share a name (`mobile_input_text` types printable US-ASCII over Bluetooth HID).
+   - Needs **no** Apple ID signing, WebDriverAgent Runner IPA, provisioning
+     profile, or `go-ios` binary. On first use, `mobile-use` compiles its
+     embedded MIT Swift `ios-usb-bridge` helper locally with `xcrun swiftc`
+     (cached under `MOBILE_USE_IOS_STATE_DIR` or explicit
+     `MOBILE_USE_IOS_BRIDGE_PATH`) against the user's installed Xcode toolchain.
+   - Do **not** call `mobile_ios_runtime` in `coredevice` mode (it returns
+     `UNSUPPORTED_OPERATION`). Run `mobile_doctor` and `mobile_list_devices`,
+     then select the user's approved ready `ios:usb:<UDID>` endpoint directly
+     with `mobile_select_device`.
+   - Supports silent MP4 `mobile_screen_recording` (`capabilities`, `start`,
+     `status`, `stop`, up to 600s or unlimited) via CoreMediaIO DAL screen
+     capture, plus `mobile_app_management` (`list`, `foreground`, `launch`,
+     `terminate`, `install` `.app`/`.ipa`, and `uninstall`) via `xcrun devicectl`.
+2. **Managed USB runtime (enabled by default alongside passive USB discovery; or explicit `MOBILE_USE_IOS_RUNTIME=managed`)**:
    - Requires a physical iOS 17.4.1+ device connected over USB (Windows with
      Apple USB services or macOS), `go-ios` `v1.3.2` (`MOBILE_USE_GO_IOS_PATH`,
      default `ios`), and `MOBILE_USE_IOS_RUNNER_BUNDLE_ID` set to the user-built
@@ -51,7 +96,7 @@ missing Android ADB never blocks ready iOS endpoints and vice versa):
      the returned remediation (re-sign & reinstall with `installRunner: true`,
      trust under Settings > General > VPN & Device Management, unlock the phone,
      or enable Developer Mode) instead of retrying blindly.
-2. **External user-managed WDA (`MOBILE_USE_WDA_URL`, optionally with `MOBILE_USE_IOS_RUNTIME=external` to disable USB discovery)**:
+3. **External user-managed WDA (`MOBILE_USE_WDA_URL`, optionally with `MOBILE_USE_IOS_RUNTIME=external` to disable USB discovery)**:
    - Requires a real unlocked iOS 17+ device with a dedicated user-started WDA
      Runner and local port forwarding, plus `MOBILE_USE_WDA_URL` set to the
      exact `http://127.0.0.1:<port>` endpoint, followed by a full Copilot
@@ -99,9 +144,12 @@ missing Android ADB never blocks ready iOS endpoints and vice versa):
   On managed USB targets, `list`, `install` (local signed `.ipa`, one-action
   explicit approval), and `uninstall` (one-action explicit approval, protecting
   the active WDA Runner) are also supported via the runtime's USB-isolated
-  `go-ios` channel; external-WDA-only targets return `UNSUPPORTED_OPERATION` for
-  `list`, `install`, and `uninstall`.
-- **Android-only tools**: `mobile_screen_recording` and
-  `mobile_start_adb_server` are Android-only; never capture passcode screens,
-  start WDA MJPEG streams as a recording substitute, or fail over from an iOS
-  error to ADB.
+  `go-ios` channel; signing-free `coredevice` USB targets support `list`,
+  `foreground`, `launch`, `terminate`, `install` (`.app`/`.ipa`), and `uninstall`
+  via `xcrun devicectl`; external-WDA-only targets return `UNSUPPORTED_OPERATION`
+  for `list`, `install`, and `uninstall`.
+- **Platform-specific tools**: `mobile_start_adb_server` is Android-only, and
+  `mobile_screen_recording` is supported on Android and signing-free
+  `MOBILE_USE_IOS_RUNTIME=coredevice` iOS 18+ USB targets (unsupported on
+  WDA-backed iOS targets); never capture passcode screens, start WDA MJPEG
+  streams as a recording substitute, or fail over from an iOS error to ADB.

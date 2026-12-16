@@ -6,6 +6,7 @@ import {
   setupForIosDevices,
   setupForIosDoctor,
   setupForIosError,
+  type IosSetupBinding,
 } from "./ios/setup.js";
 import type { IosRuntimeAction, IosRuntimeStatus } from "./ios/runtime.js";
 import type {
@@ -19,6 +20,7 @@ import type {
   IosPlatformDevices,
   IosPlatformDoctor,
   IosSelectedTarget,
+  IosSetupMode,
   MobilePlatform,
   MultiPlatformDeviceList,
   MultiPlatformDoctor,
@@ -63,17 +65,17 @@ interface ActiveTokenRecord {
   platform: MobilePlatform;
   endpointId: string;
   deviceKey: string | null;
-  iosManaged: boolean;
+  iosManaged: IosSetupBinding;
 }
 
 interface RetiredTokenRecord {
   platform: MobilePlatform;
-  iosManaged: boolean;
+  iosManaged: IosSetupBinding;
 }
 
 export interface RoutedErrorContext {
   platform: MobilePlatform;
-  iosManaged?: boolean;
+  iosManaged?: IosSetupBinding;
 }
 
 export interface MultiPlatformServiceOptions {
@@ -85,7 +87,7 @@ const routedErrors = new WeakMap<MobileUseError, RoutedErrorContext>();
 export function tagErrorPlatform(
   error: unknown,
   platform: MobilePlatform,
-  iosManaged?: boolean,
+  iosManaged?: IosSetupBinding,
 ): MobileUseError {
   const failure = publicError(error);
   const existing = routedErrors.get(failure);
@@ -154,7 +156,7 @@ export class MultiPlatformMobileService implements MultiPlatformService {
   readonly platform = "multi-platform" as const;
   private readonly activeTokens = new Map<string, ActiveTokenRecord>();
   private readonly retiredTokens = new Map<string, RetiredTokenRecord>();
-  private readonly pendingDisposed = new Map<string, { disposition: TargetDisposition; iosManaged?: boolean }>();
+  private readonly pendingDisposed = new Map<string, { disposition: TargetDisposition; iosManaged?: IosSetupBinding }>();
   private inFlightSelections = 0;
   private readonly hasExplicitIosConfig: boolean;
   private stopped = false;
@@ -185,6 +187,13 @@ export class MultiPlatformMobileService implements MultiPlatformService {
     return this.iosManaged && !Boolean(this.iosService.prefersExternalSetup);
   }
 
+  get defaultIosMode(): IosSetupBinding {
+    if (this.iosService.setupMode === "coredevice") {
+      return "coredevice";
+    }
+    return this.defaultIosManaged;
+  }
+
   private ensureRunning(signal?: AbortSignal): void {
     if (this.stopped) {
       throw new MobileUseError(
@@ -200,8 +209,9 @@ export class MultiPlatformMobileService implements MultiPlatformService {
     token: string,
     platform: MobilePlatform,
     disposition: TargetDisposition,
-    meta?: { iosManaged?: boolean },
+    meta?: { iosManaged?: boolean; iosMode?: IosSetupMode },
   ): void {
+    const metaBinding: IosSetupBinding | undefined = meta?.iosMode ?? meta?.iosManaged;
     if (disposition === "cleared") {
       this.activeTokens.delete(token);
       this.retiredTokens.delete(token);
@@ -216,17 +226,17 @@ export class MultiPlatformMobileService implements MultiPlatformService {
       this.recordRetired(
         token,
         platform,
-        meta?.iosManaged ?? active?.iosManaged ?? retired?.iosManaged ?? false,
+        metaBinding ?? active?.iosManaged ?? retired?.iosManaged ?? false,
       );
     } else if (this.inFlightSelections > 0) {
       this.pendingDisposed.set(token, {
         disposition,
-        ...(meta?.iosManaged !== undefined ? { iosManaged: meta.iosManaged } : {}),
+        ...(metaBinding !== undefined ? { iosManaged: metaBinding } : {}),
       });
     }
   }
 
-  private recordRetired(token: string, platform: MobilePlatform, iosManaged = false): void {
+  private recordRetired(token: string, platform: MobilePlatform, iosManaged: IosSetupBinding = false): void {
     this.activeTokens.delete(token);
     this.retiredTokens.delete(token);
     this.retiredTokens.set(token, { platform, iosManaged });
@@ -282,7 +292,7 @@ export class MultiPlatformMobileService implements MultiPlatformService {
   private chooseDualFailurePrimary(
     androidFailure: MobileUseError,
     iosFailure: MobileUseError,
-    iosFailureManaged: boolean,
+    iosFailureManaged: IosSetupBinding,
   ): {
     primary: MobileUseError;
     setup: AndroidSetupGuidance | IosSetupGuidance | MultiPlatformSetupGuidance;
@@ -335,7 +345,7 @@ export class MultiPlatformMobileService implements MultiPlatformService {
           setup,
         };
       } catch (error) {
-        throw tagErrorPlatform(error, "ios", getIosErrorBinding(error) ?? this.defaultIosManaged);
+        throw tagErrorPlatform(error, "ios", getIosErrorBinding(error) ?? this.defaultIosMode);
       }
     }
 
@@ -366,8 +376,8 @@ export class MultiPlatformMobileService implements MultiPlatformService {
         })();
 
     const iosFailureManaged = iosSettled.status === "rejected"
-      ? (getIosErrorBinding(iosSettled.reason) ?? this.defaultIosManaged)
-      : this.defaultIosManaged;
+      ? (getIosErrorBinding(iosSettled.reason) ?? this.defaultIosMode)
+      : this.defaultIosMode;
 
     const iosEntry: IosPlatformDoctor = iosSettled.status === "fulfilled"
       ? { ...iosSettled.value, setup: setupForIosDoctor(iosSettled.value) }
@@ -434,6 +444,17 @@ export class MultiPlatformMobileService implements MultiPlatformService {
   async iosRuntime(action: IosRuntimeAction, signal?: AbortSignal): Promise<IosRuntimeStatus> {
     this.ensureRunning(signal);
     if (!this.iosService.iosRuntime) {
+      if (this.iosService.setupMode === "coredevice") {
+        throw tagErrorPlatform(
+          new MobileUseError(
+            "UNSUPPORTED_OPERATION",
+            "mobile_ios_runtime is not used when MOBILE_USE_IOS_RUNTIME=coredevice.",
+            "Signing-free Xcode 27 CoreDevice mode needs no WebDriverAgent runtime. Call mobile_list_devices and select a ready ios:usb:<UDID> endpoint directly with mobile_select_device.",
+          ),
+          "ios",
+          "coredevice",
+        );
+      }
       throw tagErrorPlatform(
         new MobileUseError(
           "IOS_RUNTIME_CONFIG_INVALID",
@@ -477,14 +498,14 @@ export class MultiPlatformMobileService implements MultiPlatformService {
       try {
         const devices = (await this.iosService.listDevices(signal))
           .map((device) => normalizeEndpointPlatform(device, "ios"));
-        const setup = setupForIosDevices(devices, this.defaultIosManaged);
+        const setup = setupForIosDevices(devices, this.defaultIosMode);
         return {
           devices,
           platforms: { ios: { status: "ok", platform: "ios", deviceCount: devices.length, setup } },
           setup,
         };
       } catch (error) {
-        throw tagErrorPlatform(error, "ios", getIosErrorBinding(error) ?? this.defaultIosManaged);
+        throw tagErrorPlatform(error, "ios", getIosErrorBinding(error) ?? this.defaultIosMode);
       }
     }
 
@@ -522,15 +543,15 @@ export class MultiPlatformMobileService implements MultiPlatformService {
         })();
 
     const iosFailureManaged = iosSettled.status === "rejected"
-      ? (getIosErrorBinding(iosSettled.reason) ?? this.defaultIosManaged)
-      : this.defaultIosManaged;
+      ? (getIosErrorBinding(iosSettled.reason) ?? this.defaultIosMode)
+      : this.defaultIosMode;
 
     const iosEntry: IosPlatformDevices = iosSettled.status === "fulfilled"
       ? {
           status: "ok",
           platform: "ios",
           deviceCount: iosDevices.length,
-          setup: setupForIosDevices(iosDevices, this.defaultIosManaged),
+          setup: setupForIosDevices(iosDevices, this.defaultIosMode),
         }
       : (() => {
           const failure = tagErrorPlatform(iosSettled.reason, "ios", iosFailureManaged);
@@ -556,13 +577,13 @@ export class MultiPlatformMobileService implements MultiPlatformService {
     if (selectableCount > 0) {
       setup = buildMultiPlatformSelectDeviceSetup(selectableCount);
     } else if (devices.length > 0 && androidDevices.length === 0) {
-      setup = setupForIosDevices(iosDevices, this.defaultIosManaged);
+      setup = setupForIosDevices(iosDevices, this.defaultIosMode);
     } else if (devices.length > 0 && iosDevices.length === 0) {
       setup = setupForDevices(androidDevices);
     } else if (androidSettled.status === "fulfilled" && iosSettled.status === "rejected") {
       setup = setupForDevices(androidDevices);
     } else if (iosSettled.status === "fulfilled" && androidSettled.status === "rejected") {
-      setup = setupForIosDevices(iosDevices, this.defaultIosManaged);
+      setup = setupForIosDevices(iosDevices, this.defaultIosMode);
     } else {
       setup = multiPlatformHostSetup;
     }
@@ -580,10 +601,14 @@ export class MultiPlatformMobileService implements MultiPlatformService {
     this.inFlightSelections += 1;
     try {
       if (targetPlatform === "ios") {
-        const requestedManaged = isManagedIosEndpointId(endpointId) ? this.iosManaged : false;
+        const requestedManaged: IosSetupBinding = this.iosService.setupMode === "coredevice"
+          ? "coredevice"
+          : (isManagedIosEndpointId(endpointId) ? this.iosManaged : false);
         try {
           const selected = await this.iosService.selectDevice(endpointId, signal);
-          const endpointManaged = isManagedIosEndpointId(selected.endpoint.endpointId) || selected.identity.udid !== undefined;
+          const endpointManaged: IosSetupBinding = this.iosService.setupMode === "coredevice"
+            ? "coredevice"
+            : (isManagedIosEndpointId(selected.endpoint.endpointId) || selected.identity.udid !== undefined);
           const deviceKey = selected.identity.udid ?? null;
           for (const [existingToken, entry] of [...this.activeTokens.entries()]) {
             if (

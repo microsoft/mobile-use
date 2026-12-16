@@ -11543,10 +11543,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path6) {
-  if (!path6)
+function getElementAtPath(obj, path8) {
+  if (!path8)
     return obj;
-  return path6.reduce((acc, key) => acc?.[key], obj);
+  return path8.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -11886,11 +11886,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path6, issues) {
+function prefixIssues(path8, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path6);
+    iss.path.unshift(path8);
     return iss;
   });
 }
@@ -12352,16 +12352,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path6 = []) => {
+  const processError = (error63, path8 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path6, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path8, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path8, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path8, ...issue2.path]);
       } else {
-        const fullpath = [...path6, ...issue2.path];
+        const fullpath = [...path8, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -12400,17 +12400,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result2 = { errors: [] };
-  const processError = (error63, path6 = []) => {
+  const processError = (error63, path8 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path6, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path8, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path8, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path8, ...issue2.path]);
       } else {
-        const fullpath = [...path6, ...issue2.path];
+        const fullpath = [...path8, ...issue2.path];
         if (fullpath.length === 0) {
           result2.errors.push(mapper(issue2));
           continue;
@@ -12449,8 +12449,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path6 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path6) {
+  const path8 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path8) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -29588,13 +29588,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path6 = ref.slice(1).split("/").filter(Boolean);
-  if (path6.length === 0) {
+  const path8 = ref.slice(1).split("/").filter(Boolean);
+  if (path8.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path6[0] === defsKey) {
-    const key = path6[1] === void 0 ? void 0 : decodeJSONPointerSegment(path6[1]);
+  if (path8[0] === defsKey) {
+    const key = path8[1] === void 0 ? void 0 : decodeJSONPointerSegment(path8[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -34020,9 +34020,9 @@ var rev2026Codec = {
     });
     const parsed = buildSchemas2026().RequestMetaEnvelopeSchema.safeParse(meta3);
     if (!parsed.success) for (const issue2 of parsed.error.issues) {
-      const path6 = issue2.path.map(String);
-      const key = path6.length > 0 ? path6.join(".") : "_meta";
-      if (path6.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
+      const path8 = issue2.path.map(String);
+      const key = path8.length > 0 ? path8.join(".") : "_meta";
+      if (path8.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
       issues.push({
         key,
         problem: issue2.message
@@ -34349,29 +34349,29 @@ var PERMITTED_X_MCP_HEADER_TYPES = /* @__PURE__ */ new Set([
 function scanXMcpHeaderDeclarations(inputSchema) {
   const declarations = [];
   const seenLower = /* @__PURE__ */ new Map();
-  const visit2 = (node2, path6, reachable) => {
+  const visit2 = (node2, path8, reachable) => {
     if (node2 === null || typeof node2 !== "object") return void 0;
     const schema = node2;
     if (X_MCP_HEADER_KEY in schema) {
-      if (!reachable || path6.length === 0) return `${pathName(path6)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
+      if (!reachable || path8.length === 0) return `${pathName(path8)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
       const raw = schema[X_MCP_HEADER_KEY];
-      if (typeof raw !== "string" || raw.length === 0) return `${pathName(path6)}: x-mcp-header MUST be a non-empty string`;
-      if (!RFC9110_TOKEN.test(raw)) return `${pathName(path6)}: x-mcp-header '${raw}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
+      if (typeof raw !== "string" || raw.length === 0) return `${pathName(path8)}: x-mcp-header MUST be a non-empty string`;
+      if (!RFC9110_TOKEN.test(raw)) return `${pathName(path8)}: x-mcp-header '${raw}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
       const type = typeof schema.type === "string" ? schema.type : void 0;
-      if (type === void 0 || !PERMITTED_X_MCP_HEADER_TYPES.has(type)) return `${pathName(path6)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
+      if (type === void 0 || !PERMITTED_X_MCP_HEADER_TYPES.has(type)) return `${pathName(path8)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
       const lower = raw.toLowerCase();
       const prior = seenLower.get(lower);
       if (prior !== void 0) return `x-mcp-header '${raw}' is not case-insensitively unique (also declared as '${prior}')`;
       seenLower.set(lower, raw);
       declarations.push({
-        path: path6,
+        path: path8,
         headerName: raw,
         type
       });
     }
     const properties = schema.properties;
     if (properties !== null && typeof properties === "object") for (const [key, child] of Object.entries(properties)) {
-      const fault$1 = visit2(child, [...path6, key], reachable);
+      const fault$1 = visit2(child, [...path8, key], reachable);
       if (fault$1 !== void 0) return fault$1;
     }
     for (const k of NON_REACHABLE_SUBSCHEMA_KEYWORDS) {
@@ -34379,7 +34379,7 @@ function scanXMcpHeaderDeclarations(inputSchema) {
       if (sub === void 0) continue;
       const branches = Array.isArray(sub) ? sub : sub !== null && typeof sub === "object" && OBJECT_VALUED_SUBSCHEMA_KEYWORDS.has(k) ? Object.values(sub) : [sub];
       for (const branch of branches) {
-        const fault$1 = visit2(branch, [...path6, `<${k}>`], false);
+        const fault$1 = visit2(branch, [...path8, `<${k}>`], false);
         if (fault$1 !== void 0) return fault$1;
       }
     }
@@ -34419,8 +34419,8 @@ var OBJECT_VALUED_SUBSCHEMA_KEYWORDS = /* @__PURE__ */ new Set([
   "$defs",
   "definitions"
 ]);
-function pathName(path6) {
-  return path6.length === 0 ? "<root>" : path6.join(".");
+function pathName(path8) {
+  return path8.length === 0 ? "<root>" : path8.join(".");
 }
 var HEADER_MISMATCH_ERROR_CODE = -32020;
 var INBOUND_VALIDATION_LADDER = [
@@ -34709,7 +34709,7 @@ var PROPERTY_KEYS_BY_TYPE = {
   array: shapeKeys([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
 };
 var SUPPORTED_STRING_FORMATS = new Set(StringSchemaSchema.shape.format.unwrap().options);
-function walkProperty(node2, path6, vendor, unsupported) {
+function walkProperty(node2, path8, vendor, unsupported) {
   if (!isJsonObject(node2)) return node2;
   const allowedKeys = typeof node2.type === "string" && Object.hasOwn(PROPERTY_KEYS_BY_TYPE, node2.type) ? PROPERTY_KEYS_BY_TYPE[node2.type] : void 0;
   if (allowedKeys === void 0) return node2;
@@ -34717,8 +34717,8 @@ function walkProperty(node2, path6, vendor, unsupported) {
   for (const [key, value] of Object.entries(node2)) if (allowedKeys.has(key) || isAnnotationOnlyJsonSchemaKeyword(key)) pruned[key] = value;
   else if (key === "pattern" && node2.type === "string" && typeof node2.format === "string") {
     if (!SUPPORTED_STRING_FORMATS.has(node2.format)) pruned[key] = value;
-    else if (typeof value !== "string" || !isLibraryFormatPattern(node2.format, value, vendor)) unsupported.push(`${path6}.${key}`);
-  } else unsupported.push(`${path6}.${key}`);
+    else if (typeof value !== "string" || !isLibraryFormatPattern(node2.format, value, vendor)) unsupported.push(`${path8}.${key}`);
+  } else unsupported.push(`${path8}.${key}`);
   return pruned;
 }
 function walkRequestedSchema(converted, vendor) {
@@ -34735,11 +34735,11 @@ function describeUnsupportedProperties(pruned, fallback) {
   const offenders = Object.entries(pruned.properties).filter(([, node2]) => !parseSchema(PrimitiveSchemaDefinitionSchema, node2).success).map(([name]) => `properties.${name}`);
   return offenders.length > 0 ? offenders.join(", ") : fallback;
 }
-function findDroppedConstraintPaths(original, parsed, path6 = "") {
-  if (Array.isArray(original) && Array.isArray(parsed)) return original.flatMap((item, index) => findDroppedConstraintPaths(item, parsed[index], `${path6}[${index}]`));
+function findDroppedConstraintPaths(original, parsed, path8 = "") {
+  if (Array.isArray(original) && Array.isArray(parsed)) return original.flatMap((item, index) => findDroppedConstraintPaths(item, parsed[index], `${path8}[${index}]`));
   if (!isJsonObject(original) || !isJsonObject(parsed)) return [];
   return Object.entries(original).flatMap(([key, value]) => {
-    const childPath = path6 ? `${path6}.${key}` : key;
+    const childPath = path8 ? `${path8}.${key}` : key;
     if (!Object.prototype.hasOwnProperty.call(parsed, key)) return isAnnotationOnlyJsonSchemaKeyword(key) ? [] : [childPath];
     return findDroppedConstraintPaths(value, parsed[key], childPath);
   });
@@ -38827,8 +38827,8 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
     for (let i = 0; i < str.length; i++) if (str[i] === token) ind++;
     return ind;
   }
-  function removeDotSegments(path6) {
-    let input2 = path6;
+  function removeDotSegments(path8) {
+    let input2 = path8;
     const output2 = [];
     let nextSlash = -1;
     let len = 0;
@@ -38981,8 +38981,8 @@ var require_schemes = /* @__PURE__ */ __commonJSMin(((exports2, module) => {
       wsComponent.secure = void 0;
     }
     if (wsComponent.resourceName) {
-      const [path6, query] = wsComponent.resourceName.split("?");
-      wsComponent.path = path6 && path6 !== "/" ? path6 : void 0;
+      const [path8, query] = wsComponent.resourceName.split("?");
+      wsComponent.path = path8 && path8 !== "/" ? path8 : void 0;
       wsComponent.query = query;
       wsComponent.resourceName = void 0;
     }
@@ -47356,16 +47356,16 @@ var MatcherView = class {
    * @returns {string|undefined}
    */
   getCurrentTag() {
-    const path6 = this._matcher.path;
-    return path6.length > 0 ? path6[path6.length - 1].tag : void 0;
+    const path8 = this._matcher.path;
+    return path8.length > 0 ? path8[path8.length - 1].tag : void 0;
   }
   /**
    * Get current namespace.
    * @returns {string|undefined}
    */
   getCurrentNamespace() {
-    const path6 = this._matcher.path;
-    return path6.length > 0 ? path6[path6.length - 1].namespace : void 0;
+    const path8 = this._matcher.path;
+    return path8.length > 0 ? path8[path8.length - 1].namespace : void 0;
   }
   /**
    * Get current node's attribute value.
@@ -47373,9 +47373,9 @@ var MatcherView = class {
    * @returns {*}
    */
   getAttrValue(attrName) {
-    const path6 = this._matcher.path;
-    if (path6.length === 0) return void 0;
-    return path6[path6.length - 1].values?.[attrName];
+    const path8 = this._matcher.path;
+    if (path8.length === 0) return void 0;
+    return path8[path8.length - 1].values?.[attrName];
   }
   /**
    * Check if current node has an attribute.
@@ -47383,9 +47383,9 @@ var MatcherView = class {
    * @returns {boolean}
    */
   hasAttr(attrName) {
-    const path6 = this._matcher.path;
-    if (path6.length === 0) return false;
-    const current = path6[path6.length - 1];
+    const path8 = this._matcher.path;
+    if (path8.length === 0) return false;
+    const current = path8[path8.length - 1];
     return current.values !== void 0 && attrName in current.values;
   }
   /**
@@ -47411,18 +47411,18 @@ var MatcherView = class {
    * @returns {number}
    */
   getPosition() {
-    const path6 = this._matcher.path;
-    if (path6.length === 0) return -1;
-    return path6[path6.length - 1].position ?? 0;
+    const path8 = this._matcher.path;
+    if (path8.length === 0) return -1;
+    return path8[path8.length - 1].position ?? 0;
   }
   /**
    * Get current node's repeat counter (occurrence count of this tag name).
    * @returns {number}
    */
   getCounter() {
-    const path6 = this._matcher.path;
-    if (path6.length === 0) return -1;
-    return path6[path6.length - 1].counter ?? 0;
+    const path8 = this._matcher.path;
+    if (path8.length === 0) return -1;
+    return path8[path8.length - 1].counter ?? 0;
   }
   /**
    * Get current node's sibling index (alias for getPosition).
@@ -53365,130 +53365,1820 @@ var MobileUseService = class {
   }
 };
 
-// src/ios/device-session.ts
-import { randomUUID as randomUUID5 } from "node:crypto";
+// src/ios/coredevice-bridge.ts
+import { spawn as spawn2 } from "node:child_process";
+import { randomUUID as randomUUID4 } from "node:crypto";
+import { chmod, lstat as lstat3, mkdir, rename, rm as rm3, writeFile as writeFile2 } from "node:fs/promises";
+import os from "node:os";
+import path5 from "node:path";
 
-// src/prompts/multi-platform/ios-setup.ts
-var iosSetup = {
-  stage: "connection",
-  steps: [
-    "Use a real, manually unlocked iOS 17+ iPhone/iPad and a dedicated, user-built and signed Appium WebDriverAgent Runner. Complete Apple device trust and Developer Mode yourself; no signing materials or credentials belong in chat.",
-    "Start the Runner and its forwarding in your own terminal. Set MOBILE_USE_WDA_URL to its exact http://127.0.0.1:<port> endpoint (and optionally MOBILE_USE_IOS_RUNTIME=external if not using USB discovery), then fully restart Copilot. There is no default port or implicit device selection.",
-    "Do not share this Runner with Appium or another controller. An existing foreign WDA session is rejected, never replaced. The plugin does not deploy, sign, pair, start, stop, or uninstall the Runner or forwarding.",
-    "Rerun mobile_doctor and mobile_list_devices, then explicitly select the returned endpoint. Doctor reads status/device metadata only; selection creates an owned WDA session without launching an App or capturing a screen."
-  ]
-};
-var managedIosSetup = {
-  stage: "connection",
-  steps: [
-    "Use Windows with Apple USB services or macOS, go-ios v1.3.2, and a physical iOS 17.4.1+ device for userspace tunnels. The user supplies an already signed/validated Runner and completes pairing, Developer Mode and developer trust manually.",
-    "Configure MOBILE_USE_IOS_RUNNER_BUNDLE_ID with the full .xctrunner ID (managed USB discovery is enabled by default unless MOBILE_USE_IOS_RUNTIME=external is set). Optional MOBILE_USE_WDA_URL may also be set when combining an external WDA endpoint with USB devices. See docs/ios-mvp.md for optional go-ios, signed IPA and state-directory configuration.",
-    "Run mobile_doctor and mobile_list_devices. After explicit approval for the exact USB endpoint, call mobile_ios_runtime with action.kind=start. installRunner defaults to false; true explicitly installs/replaces the configured signed IPA.",
-    "start returns preparing with a runtimeToken; include that runtimeToken (or the chosen endpointId) in every action.kind=status poll so another ready device is not mistaken for this startup. When awaiting-developer-trust, ask the user to verify Developer App trust on that device. Only after confirmation call confirm_trust with this token, then poll status with runtimeToken (or endpointId) until ready. Never confirm for the user or silently install during discovery.",
-    "Once ready, select the USB endpoint and follow the normal mobile_* observation/input flow. Stop with this runtimeToken; invalidate old selections. Runner installation and local pairing/log/image caches are retained."
-  ]
-};
-var iosRuntimeSetup = {
-  stage: "ios-runtime",
-  steps: [
-    "Managed USB iOS requires Apple USB services on Windows or macOS, go-ios v1.3.2 on PATH (or MOBILE_USE_GO_IOS_PATH), and a physical iOS 17.4.1+ device with Developer Mode enabled.",
-    "Set MOBILE_USE_IOS_RUNNER_BUNDLE_ID to the full user-signed WebDriverAgent .xctrunner bundle ID (and optional absolute .ipa path in MOBILE_USE_IOS_RUNNER_IPA, plus ephemeral MOBILE_USE_IOS_TUNNEL_PORT=0 when running multiple USB devices), then reopen Copilot.",
-    "Run mobile_list_devices to inspect attached ios:usb:<UDID> endpoints. After explicit user approval for a chosen USB endpoint, start its managed runtime with mobile_ios_runtime (action.kind=start), poll status with the returned runtimeToken (or the chosen endpointId), confirm Developer App trust on the device when awaiting-developer-trust, then call confirm_trust and poll status with that runtimeToken (or endpointId) until ready."
-  ]
-};
-function buildIosSelectDeviceSetup(mode) {
-  const firstStep = mode === "mixed" ? "Show the available iOS endpoints\u2014ready USB UDIDs and the configured external WDA endpoint (user-managed forwarding, not independently verified USB discovery)\u2014and select only the user's explicitly chosen endpoint." : mode === true || mode === "managed" ? "Show the USB UDIDs and select only the user's explicitly chosen, ready managed endpoint." : "Show the configured WDA endpoint and ask which endpoint to use unless the user's choice is already explicit. This is user-managed forwarding, not independently verified USB discovery.";
-  return {
-    stage: "select-device",
-    steps: [
-      firstStep,
-      "Call mobile_select_device to create an exclusive WDA session. Selection is not permission to capture or control content; obtain a safe task scope and observe approved non-sensitive content before input."
+// src/ios/coredevice-bridge-source.ts
+import { createHash as createHash2 } from "node:crypto";
+var COREDEVICE_BRIDGE_SWIFT_SOURCE = String.raw`// Copyright (c) Microsoft Corporation.
+// Licensed under the MIT License.
+// SPDX-License-Identifier: MIT
+
+import AppKit
+import AVFoundation
+import CoreGraphics
+import CoreMedia
+import CoreMediaIO
+import Darwin
+import Foundation
+import IOBluetooth
+import ImageIO
+import UniformTypeIdentifiers
+
+private struct BridgeError: Error {
+    let code: String
+    let message: String
+}
+
+private final class RecordingJob {
+    let recordingId: String
+    let udid: String
+    let stagingPath: String
+    let timeLimitSeconds: Int?
+    let session: AVCaptureSession
+    let writer: AVAssetWriter
+    let input: AVAssetWriterInput
+    let delegate: FrameWriterDelegate
+    var timer: DispatchSourceTimer?
+    var state: String = "starting"
+    var errorMessage: String?
+    private let lock = NSLock()
+
+    init(
+        recordingId: String,
+        udid: String,
+        stagingPath: String,
+        timeLimitSeconds: Int?,
+        session: AVCaptureSession,
+        writer: AVAssetWriter,
+        input: AVAssetWriterInput,
+        delegate: FrameWriterDelegate
+    ) {
+        self.recordingId = recordingId
+        self.udid = udid
+        self.stagingPath = stagingPath
+        self.timeLimitSeconds = timeLimitSeconds
+        self.session = session
+        self.writer = writer
+        self.input = input
+        self.delegate = delegate
+    }
+
+    func updateState(_ next: String, error: String? = nil) {
+        lock.lock()
+        state = next
+        if let error = error { errorMessage = error }
+        lock.unlock()
+    }
+
+    func snapshot() -> [String: Any] {
+        lock.lock()
+        defer { lock.unlock() }
+        var out: [String: Any] = [
+            "recordingId": recordingId,
+            "udid": udid,
+            "state": state,
+            "stagingPath": stagingPath,
+        ]
+        if let limit = timeLimitSeconds { out["timeLimitSeconds"] = limit }
+        if let err = errorMessage { out["error"] = err }
+        return out
+    }
+}
+
+private final class FrameWriterDelegate: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    private let lock = NSLock()
+    weak var job: RecordingJob?
+    private var startedSession = false
+    var latestImage: CGImage?
+    private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+
+    func captureOutput(
+        _ output: AVCaptureOutput,
+        didOutput sampleBuffer: CMSampleBuffer,
+        from connection: AVCaptureConnection
+    ) {
+        guard CMSampleBufferDataIsReady(sampleBuffer) else { return }
+        if let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
+            let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+            if let cg = ciContext.createCGImage(ciImage, from: ciImage.extent) {
+                lock.lock()
+                latestImage = cg
+                lock.unlock()
+            }
+        }
+        guard let job = job else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        guard job.writer.status == .writing else {
+            if job.writer.status == .failed {
+                job.updateState("stopped-failed", error: job.writer.error?.localizedDescription ?? "AVAssetWriter failed")
+            }
+            return
+        }
+        if !startedSession {
+            let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+            job.writer.startSession(atSourceTime: pts)
+            startedSession = true
+            job.updateState("recording")
+        }
+        if job.input.isReadyForMoreMediaData {
+            if !job.input.append(sampleBuffer) {
+                job.updateState("stopped-failed", error: job.writer.error?.localizedDescription ?? "Failed appending video frame")
+            }
+        }
+    }
+}
+
+private final class CoreMediaScreenManager {
+    static let shared = CoreMediaScreenManager()
+    private var enabled = false
+    private let lock = NSLock()
+
+    func enableScreenCaptureDevices() {
+        lock.lock()
+        defer { lock.unlock() }
+        if enabled { return }
+        var prop = CMIOObjectPropertyAddress(
+            mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyAllowScreenCaptureDevices),
+            mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
+            mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain)
+        )
+        var allow: UInt32 = 1
+        CMIOObjectSetPropertyData(
+            CMIOObjectID(kCMIOObjectSystemObject),
+            &prop,
+            0,
+            nil,
+            UInt32(MemoryLayout<UInt32>.size),
+            &allow
+        )
+        enabled = true
+    }
+
+    func findCaptureDevice(udid: String, deviceName: String?) -> AVCaptureDevice? {
+        enableScreenCaptureDevices()
+        let normalizedUdid = udid.replacingOccurrences(of: "-", with: "").lowercased()
+        let discovery = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.external],
+            mediaType: .muxed,
+            position: .unspecified
+        )
+        let videoDiscovery = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.external],
+            mediaType: .video,
+            position: .unspecified
+        )
+        let candidates = discovery.devices + videoDiscovery.devices
+        for dev in candidates {
+            let uid = dev.uniqueID.replacingOccurrences(of: "-", with: "").lowercased()
+            let model = dev.modelID.lowercased()
+            if uid.contains(normalizedUdid) || dev.uniqueID.lowercased().contains(udid.lowercased()) {
+                return dev
+            }
+            if let name = deviceName, !name.isEmpty, dev.localizedName == name && (model.contains("ios") || model.contains("iphone") || model.contains("ipad")) {
+                return dev
+            }
+        }
+        return nil
+    }
+
+    func capturePngFrame(udid: String, deviceName: String?) throws -> (Data, Int, Int) {
+        guard let device = findCaptureDevice(udid: udid, deviceName: deviceName) else {
+            throw BridgeError(code: "CAPTURE_UNAVAILABLE", message: "CoreMediaIO USB screen capture device is unavailable for \(udid).")
+        }
+        let session = AVCaptureSession()
+        session.sessionPreset = .high
+        let input = try AVCaptureDeviceInput(device: device)
+        guard session.canAddInput(input) else {
+            throw BridgeError(code: "CAPTURE_UNAVAILABLE", message: "Cannot attach CoreMediaIO capture input.")
+        }
+        session.addInput(input)
+
+        let output = AVCaptureVideoDataOutput()
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        let delegate = FrameWriterDelegate()
+        let queue = DispatchQueue(label: "mobile-use.cmio.frame")
+        output.setSampleBufferDelegate(delegate, queue: queue)
+        guard session.canAddOutput(output) else {
+            throw BridgeError(code: "CAPTURE_UNAVAILABLE", message: "Cannot attach CoreMediaIO video output.")
+        }
+        session.addOutput(output)
+        session.startRunning()
+        defer { session.stopRunning() }
+
+        let deadline = Date().addingTimeInterval(3.0)
+        while Date() < deadline {
+            if let cgImage = delegate.latestImage {
+                let data = NSMutableData()
+                guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
+                    throw BridgeError(code: "CAPTURE_UNAVAILABLE", message: "Failed creating PNG encoder.")
+                }
+                CGImageDestinationAddImage(dest, cgImage, nil)
+                guard CGImageDestinationFinalize(dest) else {
+                    throw BridgeError(code: "CAPTURE_UNAVAILABLE", message: "Failed encoding PNG screenshot.")
+                }
+                return (data as Data, cgImage.width, cgImage.height)
+            }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        throw BridgeError(code: "CAPTURE_UNAVAILABLE", message: "Timed out waiting for USB screen frame from CoreMediaIO.")
+    }
+}
+
+private final class CoreDeviceRuntimeLoader {
+    static let shared = CoreDeviceRuntimeLoader()
+    private var loaded = false
+    private var coreDeviceAvailable = false
+    private var universalHidAvailable = false
+    private let lock = NSLock()
+
+    func ensureLoaded() -> (coreDevice: Bool, universalHid: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        if loaded { return (coreDeviceAvailable, universalHidAvailable) }
+        let coreCandidates = [
+            "/Library/Developer/PrivateFrameworks/CoreDevice.framework/CoreDevice",
+            "/System/Library/PrivateFrameworks/CoreDevice.framework/CoreDevice",
+        ]
+        let hidCandidates = [
+            "/Library/Developer/PrivateFrameworks/UniversalHID.framework/UniversalHID",
+            "/Applications/Xcode.app/Contents/SharedFrameworks/UniversalHID.framework/UniversalHID",
+            "/Library/Developer/PrivateFrameworks/CoreDevice.framework/Frameworks/UniversalHID.framework/UniversalHID",
+        ]
+        for path in coreCandidates where FileManager.default.fileExists(atPath: path) {
+            if dlopen(path, RTLD_LAZY | RTLD_GLOBAL) != nil {
+                coreDeviceAvailable = true
+                break
+            }
+        }
+        for path in hidCandidates where FileManager.default.fileExists(atPath: path) {
+            if dlopen(path, RTLD_LAZY | RTLD_GLOBAL) != nil {
+                universalHidAvailable = true
+                break
+            }
+        }
+        loaded = true
+        return (coreDeviceAvailable, universalHidAvailable)
+    }
+}
+
+private final class BluetoothHidController: NSObject {
+    static let shared = BluetoothHidController()
+
+    // Composite HID Report Descriptor:
+    // - Report ID 1: Standard Keyboard (Usage Page 0x07, 8 bytes)
+    // - Report ID 2: Consumer Control (Usage Page 0x0C, 2 bytes: Home 0x0223, Power/Wake 0x0030)
+    // - Report ID 3: Absolute Touch/Pointing Digitizer (Usage Page 0x0D, 5 bytes: tip+inRange, X 0..32767, Y 0..32767)
+    private static let compositeReportDescriptor: [UInt8] = [
+        // Report ID 1: Keyboard
+        0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, 0x01,
+        0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01,
+        0x75, 0x01, 0x95, 0x08, 0x81, 0x02, 0x95, 0x01, 0x75, 0x08, 0x81, 0x01,
+        0x95, 0x06, 0x75, 0x08, 0x15, 0x00, 0x25, 0x65, 0x05, 0x07, 0x19, 0x00, 0x29, 0x65, 0x81, 0x00,
+        0xC0,
+        // Report ID 2: Consumer Control
+        0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x02,
+        0x15, 0x00, 0x26, 0xFF, 0x03, 0x19, 0x00, 0x2A, 0xFF, 0x03,
+        0x75, 0x10, 0x95, 0x01, 0x81, 0x00,
+        0xC0,
+        // Report ID 3: Absolute Digitizer / AssistiveTouch Pointer
+        0x05, 0x0D, 0x09, 0x04, 0xA1, 0x01, 0x85, 0x03,
+        0x09, 0x22, 0xA1, 0x02,
+        0x09, 0x42, 0x09, 0x32, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x02, 0x81, 0x02,
+        0x75, 0x06, 0x95, 0x01, 0x81, 0x03,
+        0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x15, 0x00, 0x26, 0xFF, 0x7F,
+        0x75, 0x10, 0x95, 0x02, 0x81, 0x02,
+        0xC0, 0xC0,
     ]
+
+    private let lock = NSLock()
+    private var sdpPublished = false
+    private var activeAddress: String?
+    private var controlChannel: IOBluetoothL2CAPChannel?
+    private var interruptChannel: IOBluetoothL2CAPChannel?
+
+    private func configuredBtAddress() -> String? {
+        guard let raw = ProcessInfo.processInfo.environment["MOBILE_USE_IOS_BT_ADDRESS"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else { return nil }
+        return raw.replacingOccurrences(of: ":", with: "-").lowercased()
+    }
+
+    func isBluetoothPoweredOn() -> Bool {
+        guard let controller = IOBluetoothHostController.default() else { return false }
+        return controller.powerState == kBluetoothHCIPowerStateON
+    }
+
+    func findPairedIphone(deviceName: String?) -> IOBluetoothDevice? {
+        guard let paired = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else {
+            return nil
+        }
+        if let targetAddr = configuredBtAddress() {
+            return paired.first {
+                ($0.addressString ?? "").replacingOccurrences(of: ":", with: "-").lowercased() == targetAddr
+            }
+        }
+        if let name = deviceName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            if let exact = paired.first(where: { ($0.name ?? "") == name }) {
+                return exact
+            }
+            if let ci = paired.first(where: { ($0.name ?? "").caseInsensitiveCompare(name) == .orderedSame }) {
+                return ci
+            }
+        }
+        let iosCandidates = paired.filter {
+            let label = ($0.name ?? "").lowercased()
+            return label.contains("iphone") || label.contains("ipad")
+        }
+        return iosCandidates.count == 1 ? iosCandidates.first : nil
+    }
+
+    private func publishHidSdpRecordIfNeeded() {
+        if sdpPublished { return }
+        let sdpDict: [String: Any] = [
+            "0001 - ServiceClassIDList": [Data([0x11, 0x24])],
+            "0100 - ServiceName": "mobile-use Composite HID",
+            "0206 - HIDDescriptorList": [[Data([0x22]), Data(Self.compositeReportDescriptor)]],
+            "0209 - HIDBatteryPower": true,
+            "020D - HIDNormallyConnectable": true,
+            "020E - HIDBootDevice": false,
+        ]
+        _ = IOBluetoothSDPServiceRecord.publishedServiceRecord(with: sdpDict)
+        sdpPublished = true
+    }
+
+    private func ensureInterruptChannel(deviceName: String?) throws -> IOBluetoothL2CAPChannel {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isBluetoothPoweredOn() else {
+            throw BridgeError(
+                code: "IOS_RUNTIME_NOT_READY",
+                message: "macOS Bluetooth is powered off. Enable Bluetooth on this Mac for iOS 18–26 HID input compatibility."
+            )
+        }
+        guard let device = findPairedIphone(deviceName: deviceName) else {
+            throw BridgeError(
+                code: "DEVICE_UNAUTHORIZED",
+                message: "iOS 18–26 signing-free input requires one-time Bluetooth pairing between this Mac and the iPhone (and AssistiveTouch enabled on the iPhone), or MOBILE_USE_IOS_BT_ADDRESS."
+            )
+        }
+        let addr = (device.addressString ?? "").lowercased()
+        if let existing = interruptChannel, activeAddress == addr, device.isConnected() {
+            return existing
+        }
+        publishHidSdpRecordIfNeeded()
+        var ctrl: IOBluetoothL2CAPChannel?
+        var intr: IOBluetoothL2CAPChannel?
+        let ctrlStatus = device.openL2CAPChannelSync(&ctrl, withPSM: BluetoothL2CAPPSM(0x0011), delegate: self)
+        let intrStatus = device.openL2CAPChannelSync(&intr, withPSM: BluetoothL2CAPPSM(0x0013), delegate: self)
+        guard ctrlStatus == kIOReturnSuccess, intrStatus == kIOReturnSuccess, let openedIntr = intr else {
+            throw BridgeError(
+                code: "IOS_RUNTIME_NOT_READY",
+                message: "Failed opening Bluetooth HID L2CAP channels (0x11/0x13) to \(device.name ?? addr). Ensure the iPhone is unlocked, paired with this Mac in Bluetooth settings, and AssistiveTouch is enabled."
+            )
+        }
+        controlChannel = ctrl
+        interruptChannel = openedIntr
+        activeAddress = addr
+        return openedIntr
+    }
+
+    private func sendInputReport(_ bytes: [UInt8], deviceName: String?) throws {
+        let channel = try ensureInterruptChannel(deviceName: deviceName)
+        var packet: [UInt8] = [0xA1] + bytes
+        let status = packet.withUnsafeMutableBytes { raw -> IOReturn in
+            guard let base = raw.baseAddress else { return kIOReturnBadArgument }
+            return channel.writeSync(base, length: UInt16(raw.count))
+        }
+        if status != kIOReturnSuccess {
+            lock.lock()
+            interruptChannel = nil
+            controlChannel = nil
+            lock.unlock()
+            throw BridgeError(code: "TRANSPORT_LOST", message: "Bluetooth HID report write failed with IOReturn \(status).")
+        }
+    }
+
+    private func clampCoord(_ norm: Double) -> UInt16 {
+        let clamped = min(1.0, max(0.0, norm))
+        return UInt16((clamped * 32767.0).rounded())
+    }
+
+    private func sendTouch(touching: Bool, normX: Double, normY: Double, deviceName: String?) throws {
+        let x = clampCoord(normX)
+        let y = clampCoord(normY)
+        let buttons: UInt8 = touching ? 0x03 : 0x02 // bit0=TipSwitch, bit1=InRange
+        try sendInputReport([
+            0x03,
+            buttons,
+            UInt8(x & 0xFF), UInt8((x >> 8) & 0xFF),
+            UInt8(y & 0xFF), UInt8((y >> 8) & 0xFF),
+        ], deviceName: deviceName)
+    }
+
+    func tap(normX: Double, normY: Double, deviceName: String?) throws {
+        try sendTouch(touching: true, normX: normX, normY: normY, deviceName: deviceName)
+        Thread.sleep(forTimeInterval: 0.045)
+        try sendTouch(touching: false, normX: normX, normY: normY, deviceName: deviceName)
+    }
+
+    func doubleTap(normX: Double, normY: Double, delayMs: Int, deviceName: String?) throws -> Int {
+        try tap(normX: normX, normY: normY, deviceName: deviceName)
+        let gapStart = DispatchTime.now().uptimeNanoseconds
+        Thread.sleep(forTimeInterval: Double(delayMs) / 1000.0)
+        let actualGapMs = Int((DispatchTime.now().uptimeNanoseconds - gapStart) / 1_000_000)
+        try tap(normX: normX, normY: normY, deviceName: deviceName)
+        return max(1, actualGapMs)
+    }
+
+    func longPress(normX: Double, normY: Double, deviceName: String?) throws {
+        try sendTouch(touching: true, normX: normX, normY: normY, deviceName: deviceName)
+        Thread.sleep(forTimeInterval: 1.0)
+        try sendTouch(touching: false, normX: normX, normY: normY, deviceName: deviceName)
+    }
+
+    func swipe(fromX: Double, fromY: Double, toX: Double, toY: Double, durationMs: Int, deviceName: String?) throws {
+        let steps = max(6, min(120, durationMs / 16))
+        let stepSleep = Double(durationMs) / 1000.0 / Double(steps)
+        for i in 0...steps {
+            let t = Double(i) / Double(steps)
+            let curX = fromX + (toX - fromX) * t
+            let curY = fromY + (toY - fromY) * t
+            try sendTouch(touching: true, normX: curX, normY: curY, deviceName: deviceName)
+            if i < steps { Thread.sleep(forTimeInterval: stepSleep) }
+        }
+        try sendTouch(touching: false, normX: toX, normY: toY, deviceName: deviceName)
+    }
+
+    func sendConsumerUsage(_ usage: UInt16, deviceName: String?) throws {
+        try sendInputReport([0x02, UInt8(usage & 0xFF), UInt8((usage >> 8) & 0xFF)], deviceName: deviceName)
+        Thread.sleep(forTimeInterval: 0.035)
+        try sendInputReport([0x02, 0x00, 0x00], deviceName: deviceName)
+    }
+
+    func sendKeyUsage(modifier: UInt8, keycode: UInt8, deviceName: String?) throws {
+        try sendInputReport([0x01, modifier, 0x00, keycode, 0x00, 0x00, 0x00, 0x00, 0x00], deviceName: deviceName)
+        Thread.sleep(forTimeInterval: 0.018)
+        try sendInputReport([0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], deviceName: deviceName)
+        Thread.sleep(forTimeInterval: 0.012)
+    }
+
+    private func asciiToHidUsage(_ scalar: UnicodeScalar) -> (UInt8, UInt8)? {
+        let v = scalar.value
+        if v >= 0x61 && v <= 0x7A { return (0x00, UInt8(0x04 + (v - 0x61))) } // a-z
+        if v >= 0x41 && v <= 0x5A { return (0x02, UInt8(0x04 + (v - 0x41))) } // A-Z (Left Shift)
+        if v >= 0x31 && v <= 0x39 { return (0x00, UInt8(0x1E + (v - 0x31))) } // 1-9
+        if v == 0x30 { return (0x00, 0x27) } // 0
+        if v == 0x60 { return (0x00, 0x35) } // grave accent (backtick)
+        switch Character(scalar) {
+        case " ": return (0x00, 0x2C)
+        case "-": return (0x00, 0x2D)
+        case "_": return (0x02, 0x2D)
+        case "=": return (0x00, 0x2E)
+        case "+": return (0x02, 0x2E)
+        case "[": return (0x00, 0x2F)
+        case "{": return (0x02, 0x2F)
+        case "]": return (0x00, 0x30)
+        case "}": return (0x02, 0x30)
+        case "\\": return (0x00, 0x31)
+        case "|": return (0x02, 0x31)
+        case ";": return (0x00, 0x33)
+        case ":": return (0x02, 0x33)
+        case "'": return (0x00, 0x34)
+        case "\"": return (0x02, 0x34)
+        case "~": return (0x02, 0x35)
+        case ",": return (0x00, 0x36)
+        case "<": return (0x02, 0x36)
+        case ".": return (0x00, 0x37)
+        case ">": return (0x02, 0x37)
+        case "/": return (0x00, 0x38)
+        case "?": return (0x02, 0x38)
+        case "!": return (0x02, 0x1E)
+        case "@": return (0x02, 0x1F)
+        case "#": return (0x02, 0x20)
+        case "$": return (0x02, 0x21)
+        case "%": return (0x02, 0x22)
+        case "^": return (0x02, 0x23)
+        case "&": return (0x02, 0x24)
+        case "*": return (0x02, 0x25)
+        case "(": return (0x02, 0x26)
+        case ")": return (0x02, 0x27)
+        default: return nil
+        }
+    }
+
+    func typeText(_ text: String, deviceName: String?) throws {
+        var usages: [(UInt8, UInt8)] = []
+        for scalar in text.unicodeScalars {
+            guard let mapped = asciiToHidUsage(scalar) else {
+                throw BridgeError(
+                    code: "UNSUPPORTED_OPERATION",
+                    message: "Non-ASCII Unicode text input over signing-free Bluetooth HID on iOS 18–26 is unsupported without clipboard modification; use printable ASCII on iOS 18–26 or upgrade to iOS 27+ with Xcode 27 UniversalHID."
+                )
+            }
+            usages.append(mapped)
+        }
+        for (modifier, keycode) in usages {
+            try sendKeyUsage(modifier: modifier, keycode: keycode, deviceName: deviceName)
+        }
+    }
+}
+
+private func runCommand(_ executable: String, _ args: [String], timeoutSeconds: Double = 20.0) throws -> (Int32, Data, Data) {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: executable)
+    process.arguments = args
+    let stdoutPipe = Pipe()
+    let stderrPipe = Pipe()
+    process.standardOutput = stdoutPipe
+    process.standardError = stderrPipe
+    try process.run()
+
+    let group = DispatchGroup()
+    var outData = Data()
+    var errData = Data()
+    group.enter()
+    DispatchQueue.global().async {
+        outData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+        group.leave()
+    }
+    group.enter()
+    DispatchQueue.global().async {
+        errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+        group.leave()
+    }
+
+    let deadline = Date().addingTimeInterval(timeoutSeconds)
+    while process.isRunning && Date() < deadline {
+        Thread.sleep(forTimeInterval: 0.02)
+    }
+    if process.isRunning {
+        process.terminate()
+        throw BridgeError(code: "IOS_RUNTIME_FAILED", message: "Command timed out: \(executable) \(args.joined(separator: " "))")
+    }
+    group.wait()
+    return (process.terminationStatus, outData, errData)
+}
+
+private func runDevicectlJson(_ subcommandArgs: [String], timeoutSeconds: Double = 20.0) throws -> [String: Any] {
+    let tempUrl = FileManager.default.temporaryDirectory.appendingPathComponent("mobile-use-devicectl-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: tempUrl) }
+    let fullArgs = ["devicectl"] + subcommandArgs + ["--json-output", tempUrl.path, "--quiet"]
+    let (status, _, stderrData) = try runCommand("/usr/bin/xcrun", fullArgs, timeoutSeconds: timeoutSeconds)
+    if let jsonBytes = try? Data(contentsOf: tempUrl),
+       let parsed = try? JSONSerialization.jsonObject(with: jsonBytes) as? [String: Any] {
+        if let errorDict = parsed["error"] as? [String: Any] {
+            let message = (errorDict["localizedDescription"] as? String)
+                ?? (errorDict["description"] as? String)
+                ?? "devicectl command failed"
+            throw BridgeError(code: "IOS_RUNTIME_FAILED", message: message)
+        }
+        return parsed
+    }
+    let stderrText = String(data: stderrData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    throw BridgeError(
+        code: status == 0 ? "IOS_RUNTIME_FAILED" : "TRANSPORT_LOST",
+        message: stderrText.isEmpty ? "xcrun devicectl failed with status \(status)" : stderrText
+    )
+}
+
+private final class BridgeDaemon {
+    private var recordings: [String: RecordingJob] = [:]
+    private let lock = NSLock()
+
+    func handle(method: String, params: [String: Any]) throws -> [String: Any] {
+        switch method {
+        case "ping":
+            let loaded = CoreDeviceRuntimeLoader.shared.ensureLoaded()
+            return [
+                "coreDeviceLoaded": loaded.coreDevice,
+                "universalHidLoaded": loaded.universalHid,
+                "bluetoothPoweredOn": BluetoothHidController.shared.isBluetoothPoweredOn(),
+            ]
+        case "list_devices":
+            return try listDevices()
+        case "context":
+            return try readDeviceContext(params)
+        case "hierarchy":
+            return try readHierarchy(params)
+        case "screenshot":
+            return try captureScreenshot(params)
+        case "tap", "double_tap", "long_press", "swipe", "home", "enter", "type_text", "wake":
+            return try performInput(method: method, params: params)
+        case "list_apps":
+            return try listApps(params)
+        case "launch_app":
+            return try launchApp(params)
+        case "terminate_app":
+            return try terminateApp(params)
+        case "install_app":
+            return try installApp(params)
+        case "uninstall_app":
+            return try uninstallApp(params)
+        case "recording_capabilities":
+            return try recordingCapabilities(params)
+        case "recording_start":
+            return try recordingStart(params)
+        case "recording_status":
+            return try recordingStatus(params)
+        case "recording_stop":
+            return try recordingStop(params)
+        default:
+            throw BridgeError(code: "UNSUPPORTED_OPERATION", message: "Unknown bridge method: \(method)")
+        }
+    }
+
+    private func requireString(_ params: [String: Any], _ key: String) throws -> String {
+        guard let value = params[key] as? String, !value.isEmpty else {
+            throw BridgeError(code: "INVALID_INPUT", message: "Missing required string parameter: \(key)")
+        }
+        return value
+    }
+
+    private func listDevices() throws -> [String: Any] {
+        let json = try runDevicectlJson(["list", "devices"])
+        let result = json["result"] as? [String: Any]
+        let rawDevices = (result?["devices"] as? [[String: Any]]) ?? []
+        var devices: [[String: Any]] = []
+        for entry in rawDevices {
+            let hardware = entry["hardwareProperties"] as? [String: Any]
+            let connection = entry["connectionProperties"] as? [String: Any]
+            let deviceProps = entry["deviceProperties"] as? [String: Any]
+            let reality = (hardware?["reality"] as? String ?? "physical").lowercased()
+            if reality.contains("simulator") || reality.contains("virtual") { continue }
+            let platform = (hardware?["platform"] as? String ?? "iOS").lowercased()
+            if !platform.contains("ios") && !platform.contains("ipados") { continue }
+            guard let udid = (hardware?["udid"] as? String) ?? (entry["identifier"] as? String), !udid.isEmpty else {
+                continue
+            }
+            let coreDeviceId = (entry["identifier"] as? String) ?? udid
+            let transport = (connection?["transportType"] as? String ?? "unknown").lowercased()
+            let pairingState = (connection?["pairingState"] as? String ?? "unpaired").lowercased()
+            let tunnelState = (connection?["tunnelState"] as? String ?? "disconnected").lowercased()
+            let devMode = (deviceProps?["developerModeStatus"] as? String ?? "disabled").lowercased()
+            let ddiAvailable = (deviceProps?["ddiServicesAvailable"] as? Bool) ?? false
+            let osVersion = (deviceProps?["osVersionNumber"] as? String) ?? ""
+            let name = (deviceProps?["name"] as? String) ?? ""
+            let model = (hardware?["marketingName"] as? String)
+                ?? (hardware?["productType"] as? String)
+                ?? "iPhone"
+            let btPaired = BluetoothHidController.shared.findPairedIphone(deviceName: name) != nil
+            devices.append([
+                "udid": udid,
+                "coreDeviceId": coreDeviceId,
+                "name": name,
+                "model": model,
+                "iosVersion": osVersion,
+                "transport": transport,
+                "pairingState": pairingState,
+                "tunnelState": tunnelState,
+                "developerMode": devMode,
+                "ddiServicesAvailable": ddiAvailable,
+                "btPaired": btPaired,
+            ])
+        }
+        return ["devices": devices]
+    }
+
+    private func readDeviceContext(_ params: [String: Any]) throws -> [String: Any] {
+        let udid = try requireString(params, "udid")
+        let deviceName = params["deviceName"] as? String
+        let displayInfoJson = try? runDevicectlJson(["device", "info", "displays", "--device", udid])
+        let procsJson = try runDevicectlJson(["device", "info", "processes", "--device", udid])
+        let lockJson = try? runDevicectlJson(["device", "info", "lockState", "--device", udid])
+
+        var locked = false
+        if let lockResult = lockJson?["result"] as? [String: Any] {
+            if let passcodeLocked = lockResult["passcodeRequired"] as? Bool, passcodeLocked {
+                locked = true
+            }
+            if let isLocked = lockResult["isLocked"] as? Bool, isLocked {
+                locked = true
+            }
+            if let screenLocked = lockResult["screenLocked"] as? Bool, screenLocked {
+                locked = true
+            }
+        }
+
+        var width = 1179
+        var height = 2556
+        var scale = 3
+        var rotation = 0
+        if let dispResult = displayInfoJson?["result"] as? [String: Any],
+           let displays = dispResult["displays"] as? [[String: Any]],
+           let primary = displays.first {
+            if let w = primary["width"] as? Int, w > 0 { width = w }
+            if let h = primary["height"] as? Int, h > 0 { height = h }
+            if let s = primary["scale"] as? Double, s >= 1.0 { scale = Int(s.rounded()) }
+            if let r = primary["rotation"] as? Int { rotation = r }
+        } else if let (_, w, h) = try? CoreMediaScreenManager.shared.capturePngFrame(udid: udid, deviceName: deviceName) {
+            width = w
+            height = h
+        }
+
+        var foregroundBundleId = "com.apple.springboard"
+        var foregroundPid = 1
+        if let procResult = procsJson["result"] as? [String: Any],
+           let running = procResult["runningProcesses"] as? [[String: Any]] {
+            for proc in running {
+                let isApp = (proc["isApplication"] as? Bool) ?? false
+                let fg = (proc["foreground"] as? Bool) ?? false
+                if isApp && fg, let bid = proc["bundleIdentifier"] as? String ?? extractBundleId(proc) {
+                    foregroundBundleId = bid
+                    foregroundPid = (proc["processIdentifier"] as? Int) ?? 1
+                    break
+                }
+            }
+        }
+
+        return [
+            "locked": locked,
+            "display": [
+                "width": width,
+                "height": height,
+                "scale": scale,
+                "rotation": rotation,
+            ],
+            "app": [
+                "bundleId": foregroundBundleId,
+                "pid": foregroundPid,
+            ],
+        ]
+    }
+
+    private func extractBundleId(_ proc: [String: Any]) -> String? {
+        if let bid = proc["bundleIdentifier"] as? String, !bid.isEmpty { return bid }
+        if let urlStr = proc["executable"] as? String, urlStr.contains(".app/") {
+            let comps = urlStr.components(separatedBy: "/")
+            if let appComp = comps.first(where: { $0.hasSuffix(".app") }) {
+                return String(appComp.dropLast(4))
+            }
+        }
+        return nil
+    }
+
+    private func readHierarchy(_ params: [String: Any]) throws -> [String: Any] {
+        let udid = try requireString(params, "udid")
+        let loaded = CoreDeviceRuntimeLoader.shared.ensureLoaded()
+        guard loaded.coreDevice else {
+            throw BridgeError(
+                code: "HIERARCHY_UNAVAILABLE",
+                message: "Xcode 16+ CoreDevice framework is unavailable on this host for DDI accessibility inspection."
+            )
+        }
+        let axJson = try runDevicectlJson(["device", "info", "accessibility", "--device", udid])
+        guard let result = axJson["result"] as? [String: Any],
+              let root = result["rootElement"] as? [String: Any] else {
+            throw BridgeError(
+                code: "HIERARCHY_UNAVAILABLE",
+                message: "DDI accessibility tree (axAuditDaemon) is unavailable for \(udid). Ensure Developer Mode is enabled and the device is unlocked."
+            )
+        }
+        return ["root": root]
+    }
+
+    private func captureScreenshot(_ params: [String: Any]) throws -> [String: Any] {
+        let udid = try requireString(params, "udid")
+        let deviceName = params["deviceName"] as? String
+        let (pngData, width, height) = try CoreMediaScreenManager.shared.capturePngFrame(udid: udid, deviceName: deviceName)
+        return [
+            "pngBase64": pngData.base64EncodedString(),
+            "width": width,
+            "height": height,
+        ]
+    }
+
+    private func parseIosMajor(_ version: String?) -> Int {
+        guard let raw = version?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let first = raw.split(separator: ".").first,
+              let major = Int(first) else {
+            return 0
+        }
+        return major
+    }
+
+    private func performInput(method: String, params: [String: Any]) throws -> [String: Any] {
+        let udid = try requireString(params, "udid")
+        let deviceName = params["deviceName"] as? String
+        let iosMajor = parseIosMajor(params["iosVersion"] as? String)
+        let loaded = CoreDeviceRuntimeLoader.shared.ensureLoaded()
+        let useUsbUniversalHid = loaded.coreDevice && loaded.universalHid && iosMajor >= 27
+
+        if !useUsbUniversalHid {
+            return try performBluetoothInput(method: method, params: params, udid: udid, deviceName: deviceName)
+        }
+
+        switch method {
+        case "tap":
+            guard let x = params["normX"] as? Double, let y = params["normY"] as? Double else {
+                throw BridgeError(code: "INVALID_INPUT", message: "Missing normalized coordinates.")
+            }
+            _ = try runDevicectlJson(["device", "hid", "tap", "--device", udid, "--x", String(x), "--y", String(y)])
+            return ["dispatched": true, "backend": "usb-uhid"]
+        case "double_tap":
+            guard let x = params["normX"] as? Double, let y = params["normY"] as? Double else {
+                throw BridgeError(code: "INVALID_INPUT", message: "Missing normalized coordinates.")
+            }
+            let delayMs = (params["delayMs"] as? Int) ?? 100
+            _ = try runDevicectlJson(["device", "hid", "tap", "--device", udid, "--x", String(x), "--y", String(y)])
+            let gapStart = DispatchTime.now().uptimeNanoseconds
+            Thread.sleep(forTimeInterval: Double(delayMs) / 1000.0)
+            let actualGapMs = Int((DispatchTime.now().uptimeNanoseconds - gapStart) / 1_000_000)
+            _ = try runDevicectlJson(["device", "hid", "tap", "--device", udid, "--x", String(x), "--y", String(y)])
+            return ["dispatched": true, "actualGapMs": max(1, actualGapMs), "backend": "usb-uhid"]
+        case "long_press":
+            guard let x = params["normX"] as? Double, let y = params["normY"] as? Double else {
+                throw BridgeError(code: "INVALID_INPUT", message: "Missing normalized coordinates.")
+            }
+            _ = try runDevicectlJson(["device", "hid", "press", "--device", udid, "--x", String(x), "--y", String(y), "--duration", "1.0"])
+            return ["dispatched": true, "backend": "usb-uhid"]
+        case "swipe":
+            guard let fromX = params["fromNormX"] as? Double,
+                  let fromY = params["fromNormY"] as? Double,
+                  let toX = params["toNormX"] as? Double,
+                  let toY = params["toNormY"] as? Double else {
+                throw BridgeError(code: "INVALID_INPUT", message: "Missing normalized swipe endpoints.")
+            }
+            let durationMs = (params["durationMs"] as? Int) ?? 400
+            let durationSec = Double(durationMs) / 1000.0
+            _ = try runDevicectlJson([
+                "device", "hid", "swipe", "--device", udid,
+                "--from-x", String(fromX), "--from-y", String(fromY),
+                "--to-x", String(toX), "--to-y", String(toY),
+                "--duration", String(durationSec),
+            ])
+            return ["dispatched": true, "backend": "usb-uhid"]
+        case "home":
+            _ = try runDevicectlJson(["device", "hid", "button", "--device", udid, "--name", "home"])
+            return ["dispatched": true, "backend": "usb-uhid"]
+        case "enter":
+            _ = try runDevicectlJson(["device", "hid", "key", "--device", udid, "--usage-page", "7", "--usage", "40"])
+            return ["dispatched": true, "backend": "usb-uhid"]
+        case "type_text":
+            let text = try requireString(params, "text")
+            _ = try runDevicectlJson(["device", "hid", "text", "--device", udid, "--string", text])
+            return ["dispatched": true, "backend": "usb-uhid"]
+        case "wake":
+            _ = try runDevicectlJson(["device", "hid", "button", "--device", udid, "--name", "wake"])
+            if (params["dismissSwipe"] as? Bool) == true {
+                Thread.sleep(forTimeInterval: 0.25)
+                _ = try? runDevicectlJson([
+                    "device", "hid", "swipe", "--device", udid,
+                    "--from-x", "0.5", "--from-y", "0.92",
+                    "--to-x", "0.5", "--to-y", "0.25",
+                    "--duration", "0.25",
+                ])
+            }
+            return ["dispatched": true, "backend": "usb-uhid"]
+        default:
+            throw BridgeError(code: "UNSUPPORTED_OPERATION", message: "Unsupported input method: \(method)")
+        }
+    }
+
+    private func performBluetoothInput(
+        method: String,
+        params: [String: Any],
+        udid: String,
+        deviceName: String?
+    ) throws -> [String: Any] {
+        _ = udid
+        let bt = BluetoothHidController.shared
+        switch method {
+        case "tap":
+            guard let x = params["normX"] as? Double, let y = params["normY"] as? Double else {
+                throw BridgeError(code: "INVALID_INPUT", message: "Missing normalized coordinates.")
+            }
+            try bt.tap(normX: x, normY: y, deviceName: deviceName)
+            return ["dispatched": true, "backend": "bt-hid"]
+        case "double_tap":
+            guard let x = params["normX"] as? Double, let y = params["normY"] as? Double else {
+                throw BridgeError(code: "INVALID_INPUT", message: "Missing normalized coordinates.")
+            }
+            let delayMs = (params["delayMs"] as? Int) ?? 100
+            let actualGapMs = try bt.doubleTap(normX: x, normY: y, delayMs: delayMs, deviceName: deviceName)
+            return ["dispatched": true, "actualGapMs": actualGapMs, "backend": "bt-hid"]
+        case "long_press":
+            guard let x = params["normX"] as? Double, let y = params["normY"] as? Double else {
+                throw BridgeError(code: "INVALID_INPUT", message: "Missing normalized coordinates.")
+            }
+            try bt.longPress(normX: x, normY: y, deviceName: deviceName)
+            return ["dispatched": true, "backend": "bt-hid"]
+        case "swipe":
+            guard let fromX = params["fromNormX"] as? Double,
+                  let fromY = params["fromNormY"] as? Double,
+                  let toX = params["toNormX"] as? Double,
+                  let toY = params["toNormY"] as? Double else {
+                throw BridgeError(code: "INVALID_INPUT", message: "Missing normalized swipe endpoints.")
+            }
+            let durationMs = (params["durationMs"] as? Int) ?? 400
+            try bt.swipe(fromX: fromX, fromY: fromY, toX: toX, toY: toY, durationMs: durationMs, deviceName: deviceName)
+            return ["dispatched": true, "backend": "bt-hid"]
+        case "home":
+            try bt.sendConsumerUsage(0x0223, deviceName: deviceName) // AC Home
+            return ["dispatched": true, "backend": "bt-hid"]
+        case "enter":
+            try bt.sendKeyUsage(modifier: 0x00, keycode: 0x28, deviceName: deviceName) // Keyboard Return (ENTER)
+            return ["dispatched": true, "backend": "bt-hid"]
+        case "type_text":
+            let text = try requireString(params, "text")
+            if let _ = try? runDevicectlJson(["device", "info", "accessibility", "--device", udid, "--insert-text", text]) {
+                return ["dispatched": true, "backend": "ddi-ax"]
+            }
+            try bt.typeText(text, deviceName: deviceName)
+            return ["dispatched": true, "backend": "bt-hid"]
+        case "wake":
+            try bt.sendConsumerUsage(0x0030, deviceName: deviceName) // Power / Wake
+            if (params["dismissSwipe"] as? Bool) == true {
+                Thread.sleep(forTimeInterval: 0.25)
+                try? bt.swipe(fromX: 0.5, fromY: 0.92, toX: 0.5, toY: 0.25, durationMs: 250, deviceName: deviceName)
+            }
+            return ["dispatched": true, "backend": "bt-hid"]
+        default:
+            throw BridgeError(code: "UNSUPPORTED_OPERATION", message: "Unsupported input method: \(method)")
+        }
+    }
+
+    private func listApps(_ params: [String: Any]) throws -> [String: Any] {
+        let udid = try requireString(params, "udid")
+        let json = try runDevicectlJson(["device", "info", "apps", "--device", udid])
+        let result = json["result"] as? [String: Any]
+        let apps = (result?["apps"] as? [[String: Any]]) ?? []
+        let bundleIds = apps.compactMap { $0["bundleIdentifier"] as? String }
+        return ["bundleIds": bundleIds]
+    }
+
+    private func launchApp(_ params: [String: Any]) throws -> [String: Any] {
+        let udid = try requireString(params, "udid")
+        let bundleId = try requireString(params, "bundleId")
+        _ = try runDevicectlJson(["device", "process", "launch", "--device", udid, bundleId])
+        return ["launched": true]
+    }
+
+    private func terminateApp(_ params: [String: Any]) throws -> [String: Any] {
+        let udid = try requireString(params, "udid")
+        guard let pid = params["pid"] as? Int, pid > 1 else {
+            throw BridgeError(code: "APP_TERMINATE_FAILED", message: "Target application PID is not running.")
+        }
+        _ = try runDevicectlJson(["device", "process", "terminate", "--device", udid, "--pid", String(pid)])
+        return ["terminated": true]
+    }
+
+    private func installApp(_ params: [String: Any]) throws -> [String: Any] {
+        let udid = try requireString(params, "udid")
+        let ipaPath = try requireString(params, "ipaPath")
+        _ = try runDevicectlJson(["device", "install", "app", "--device", udid, ipaPath], timeoutSeconds: 120.0)
+        return ["installed": true]
+    }
+
+    private func uninstallApp(_ params: [String: Any]) throws -> [String: Any] {
+        let udid = try requireString(params, "udid")
+        let bundleId = try requireString(params, "bundleId")
+        _ = try runDevicectlJson(["device", "uninstall", "app", "--device", udid, bundleId], timeoutSeconds: 60.0)
+        return ["uninstalled": true]
+    }
+
+    private func recordingCapabilities(_ params: [String: Any]) throws -> [String: Any] {
+        let udid = try requireString(params, "udid")
+        let deviceName = params["deviceName"] as? String
+        guard CoreMediaScreenManager.shared.findCaptureDevice(udid: udid, deviceName: deviceName) != nil else {
+            throw BridgeError(
+                code: "RECORDING_CAPABILITIES_UNAVAILABLE",
+                message: "CoreMediaIO USB video capture stream is unavailable for \(udid)."
+            )
+        }
+        return ["available": true]
+    }
+
+    private func recordingStart(_ params: [String: Any]) throws -> [String: Any] {
+        let udid = try requireString(params, "udid")
+        let recordingId = try requireString(params, "recordingId")
+        let stagingPath = try requireString(params, "stagingPath")
+        let deviceName = params["deviceName"] as? String
+        let timeLimitSeconds = params["timeLimitSeconds"] as? Int
+
+        guard let device = CoreMediaScreenManager.shared.findCaptureDevice(udid: udid, deviceName: deviceName) else {
+            throw BridgeError(code: "RECORDING_FAILED", message: "CoreMediaIO USB capture device is unavailable for \(udid).")
+        }
+        let (_, width, height) = try CoreMediaScreenManager.shared.capturePngFrame(udid: udid, deviceName: deviceName)
+        let stagingUrl = URL(fileURLWithPath: stagingPath)
+        let writer = try AVAssetWriter(outputURL: stagingUrl, fileType: .mp4)
+        let settings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: 4_000_000,
+            ],
+        ]
+        let writerInput = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+        writerInput.expectsMediaDataInRealTime = true
+        guard writer.canAdd(writerInput) else {
+            throw BridgeError(code: "RECORDING_FAILED", message: "Cannot configure H.264 MP4 video writer.")
+        }
+        writer.add(writerInput)
+
+        let session = AVCaptureSession()
+        session.sessionPreset = .high
+        let captureInput = try AVCaptureDeviceInput(device: device)
+        guard session.canAddInput(captureInput) else {
+            throw BridgeError(code: "RECORDING_FAILED", message: "Cannot attach USB video input for recording.")
+        }
+        session.addInput(captureInput)
+
+        let delegate = FrameWriterDelegate()
+        let videoOutput = AVCaptureVideoDataOutput()
+        videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        let queue = DispatchQueue(label: "mobile-use.recording.\(recordingId)")
+        videoOutput.setSampleBufferDelegate(delegate, queue: queue)
+        guard session.canAddOutput(videoOutput) else {
+            throw BridgeError(code: "RECORDING_FAILED", message: "Cannot attach USB video output for recording.")
+        }
+        session.addOutput(videoOutput)
+
+        guard writer.startWriting() else {
+            throw BridgeError(code: "RECORDING_FAILED", message: writer.error?.localizedDescription ?? "Failed starting MP4 writer.")
+        }
+
+        let job = RecordingJob(
+            recordingId: recordingId,
+            udid: udid,
+            stagingPath: stagingPath,
+            timeLimitSeconds: timeLimitSeconds,
+            session: session,
+            writer: writer,
+            input: writerInput,
+            delegate: delegate
+        )
+        delegate.job = job
+        if let limit = timeLimitSeconds, limit > 0 {
+            let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
+            timer.schedule(deadline: .now() + .seconds(limit))
+            timer.setEventHandler { [weak self, weak job] in
+                guard let self = self, let job = job else { return }
+                self.finishRecordingJob(job, markCompletedUnsaved: true)
+            }
+            job.timer = timer
+            timer.resume()
+        }
+
+        lock.lock()
+        recordings[recordingId] = job
+        lock.unlock()
+
+        session.startRunning()
+        Thread.sleep(forTimeInterval: 0.08)
+        return job.snapshot()
+    }
+
+    private func finishRecordingJob(_ job: RecordingJob, markCompletedUnsaved: Bool) {
+        job.timer?.cancel()
+        job.timer = nil
+        if job.session.isRunning {
+            job.session.stopRunning()
+        }
+        if job.writer.status == .writing {
+            job.input.markAsFinished()
+            let sema = DispatchSemaphore(value: 0)
+            job.writer.finishWriting {
+                sema.signal()
+            }
+            _ = sema.wait(timeout: .now() + 10.0)
+        }
+        if job.writer.status == .completed {
+            if markCompletedUnsaved {
+                job.updateState("completed-unsaved")
+            }
+        } else {
+            job.updateState("stopped-failed", error: job.writer.error?.localizedDescription ?? "MP4 writer did not complete cleanly.")
+        }
+    }
+
+    private func recordingStatus(_ params: [String: Any]) throws -> [String: Any] {
+        let recordingId = try requireString(params, "recordingId")
+        lock.lock()
+        let job = recordings[recordingId]
+        lock.unlock()
+        guard let job = job else {
+            throw BridgeError(code: "RECORDING_NOT_FOUND", message: "Unknown recording ID.")
+        }
+        return job.snapshot()
+    }
+
+    private func recordingStop(_ params: [String: Any]) throws -> [String: Any] {
+        let recordingId = try requireString(params, "recordingId")
+        lock.lock()
+        let job = recordings.removeValue(forKey: recordingId)
+        lock.unlock()
+        guard let job = job else {
+            throw BridgeError(code: "RECORDING_NOT_FOUND", message: "Unknown recording ID.")
+        }
+        finishRecordingJob(job, markCompletedUnsaved: true)
+        let snap = job.snapshot()
+        if (snap["state"] as? String) == "stopped-failed" {
+            throw BridgeError(
+                code: "RECORDING_STOP_FAILED",
+                message: (snap["error"] as? String) ?? "Failed finalizing MP4 recording."
+            )
+        }
+        return snap
+    }
+}
+
+private let daemon = BridgeDaemon()
+private let stdoutLock = NSLock()
+
+private func writeJsonLine(_ payload: [String: Any]) {
+    guard let data = try? JSONSerialization.data(withJSONObject: payload),
+          var text = String(data: data, encoding: .utf8) else { return }
+    text.append("\n")
+    stdoutLock.lock()
+    FileHandle.standardOutput.write(Data(text.utf8))
+    stdoutLock.unlock()
+}
+
+while let line = readLine(strippingNewline: true) {
+    if line.isEmpty { continue }
+    guard let raw = line.data(using: .utf8),
+          let req = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
+          let id = req["id"] as? String,
+          let method = req["method"] as? String else {
+        writeJsonLine([
+            "id": "",
+            "ok": false,
+            "error": ["code": "INVALID_INPUT", "message": "Malformed NDJSON bridge request."],
+        ])
+        continue
+    }
+    let params = (req["params"] as? [String: Any]) ?? [:]
+    do {
+        let result = try daemon.handle(method: method, params: params)
+        writeJsonLine(["id": id, "ok": true, "result": result])
+    } catch let err as BridgeError {
+        writeJsonLine([
+            "id": id,
+            "ok": false,
+            "error": ["code": err.code, "message": err.message],
+        ])
+    } catch {
+        writeJsonLine([
+            "id": id,
+            "ok": false,
+            "error": ["code": "IOS_RUNTIME_FAILED", "message": error.localizedDescription],
+        ])
+    }
+}
+`;
+var COREDEVICE_BRIDGE_SOURCE_SHA256 = createHash2("sha256").update(COREDEVICE_BRIDGE_SWIFT_SOURCE, "utf8").digest("hex");
+
+// src/ios/coredevice-bridge.ts
+var MIN_COREDEVICE_XCODE_MAJOR = 16;
+var NATIVE_UHID_XCODE_MAJOR = 27;
+var MIN_COREDEVICE_IOS_MAJOR = 18;
+var NATIVE_UHID_IOS_MAJOR = 27;
+var MAX_NDJSON_LINE_BYTES = 8 * 1024 * 1024;
+var DEFAULT_BRIDGE_TIMEOUT_MS = 3e4;
+var INSTALL_BRIDGE_TIMEOUT_MS = 12e4;
+function parseMajorMinorVersion(raw) {
+  const match = /^(\d+)(?:\.(\d+))?(?:\.\d+)*$/.exec(raw.trim());
+  if (!match) return null;
+  const major = Number(match[1]);
+  const minor = match[2] !== void 0 ? Number(match[2]) : 0;
+  if (!Number.isSafeInteger(major) || !Number.isSafeInteger(minor)) return null;
+  return { major, minor };
+}
+function isSupportedCoreDeviceIosVersion(iosVersion) {
+  const parsed = parseMajorMinorVersion(iosVersion);
+  return parsed !== null && parsed.major >= MIN_COREDEVICE_IOS_MAJOR;
+}
+function isNativeUsbHidIosVersion(iosVersion) {
+  const parsed = parseMajorMinorVersion(iosVersion);
+  return parsed !== null && parsed.major >= NATIVE_UHID_IOS_MAJOR;
+}
+function parseXcodeVersion(output2) {
+  const match = /^Xcode\s+(\d+(?:\.\d+)*)\b/m.exec(output2);
+  if (!match?.[1]) return null;
+  const parsed = parseMajorMinorVersion(match[1]);
+  if (!parsed) return null;
+  return { version: match[1], major: parsed.major, minor: parsed.minor };
+}
+function validDarwinLocalPath(value) {
+  if (/[\u0000-\u001f\u007f]/.test(value)) return false;
+  if (!value.startsWith("/") || value.startsWith("//") || value === "/") return false;
+  const parts = value.slice(1).split("/");
+  if (!parts.every((part) => part.length > 0 && part !== "." && part !== "..")) return false;
+  return parts[0] !== "dev" && parts[0] !== "proc" && parts[0] !== "sys";
+}
+function validBluetoothAddress(value) {
+  return /^[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}$/.test(value.trim());
+}
+function coreDeviceFailure(code, detail, actionMayHaveRun = false) {
+  switch (code) {
+    case "UNSUPPORTED_HOST":
+      return new MobileUseError(
+        code,
+        detail ?? "Signing-free CoreDevice iOS 18+ mode is supported only on macOS hosts with Xcode 16+ (Xcode 27+ for pure-USB iOS 27+ UniversalHID).",
+        "Run on macOS with Xcode 16+ installed, or use MOBILE_USE_IOS_RUNTIME=managed or MOBILE_USE_IOS_RUNTIME=external."
+      );
+    case "IOS_RUNTIME_CONFIG_INVALID":
+      return new MobileUseError(
+        code,
+        detail ?? "Signing-free CoreDevice configuration is invalid.",
+        "Ensure Xcode 16+ is installed and selected via xcode-select, and ensure optional MOBILE_USE_IOS_BRIDGE_PATH, MOBILE_USE_IOS_STATE_DIR, and MOBILE_USE_IOS_BT_ADDRESS are valid."
+      );
+    case "DEVICE_UNSUPPORTED":
+      return new MobileUseError(
+        code,
+        detail ?? "Signing-free CoreDevice mode requires a physical USB iPhone or iPad running iOS/iPadOS 18.0+ with Xcode 16+.",
+        "Connect a physical USB iOS 18.0+ device on macOS with Xcode 16+ (Xcode 27+ for iOS 27+ USB UniversalHID, or Bluetooth HID paired for iOS 18\u201326), or use MOBILE_USE_IOS_RUNTIME=managed for iOS 17."
+      );
+    case "DEVICE_UNAUTHORIZED":
+      return new MobileUseError(
+        code,
+        detail ?? "The USB iOS device is not paired and trusted with this Mac.",
+        "Unlock the iPhone, connect it via USB, tap Trust This Computer on the device, and retry."
+      );
+    case "IOS_RUNTIME_NOT_READY":
+      return new MobileUseError(
+        code,
+        detail ?? "Xcode 27 Developer Disk Image (DDI) services are not mounted or Developer Mode is disabled on the iOS 27+ device.",
+        "Enable Developer Mode on the iPhone (Settings > Privacy & Security > Developer Mode), unlock the device while connected to Xcode 27+, and retry."
+      );
+    case "DEVICE_NOT_FOUND":
+      return new MobileUseError(
+        code,
+        detail ?? "The requested USB iOS device is not connected.",
+        "Connect the physical iOS 27+ device via USB, run mobile_list_devices, and select an attached ios:usb:<UDID> endpoint."
+      );
+    case "TRANSPORT_LOST":
+      return new MobileUseError(
+        code,
+        detail ?? "The CoreDevice USB connection or local bridge daemon was lost.",
+        "Verify the USB cable and device state, run mobile_list_devices, and re-select the device before continuing.",
+        false,
+        actionMayHaveRun
+      );
+    default:
+      return new MobileUseError(
+        code,
+        detail ?? "The CoreDevice iOS operation failed.",
+        "Inspect the USB connection, Developer Mode, and unlocked device state before retrying.",
+        false,
+        actionMayHaveRun
+      );
+  }
+}
+function readCoreDeviceConfig(environment = process.env, platform = process.platform, homedir2 = os.homedir()) {
+  if (platform !== "darwin") {
+    throw coreDeviceFailure("UNSUPPORTED_HOST");
+  }
+  const rawBridgePath = environment.MOBILE_USE_IOS_BRIDGE_PATH;
+  if (rawBridgePath !== void 0 && !validDarwinLocalPath(rawBridgePath)) {
+    throw coreDeviceFailure(
+      "IOS_RUNTIME_CONFIG_INVALID",
+      "MOBILE_USE_IOS_BRIDGE_PATH must be a clean absolute local path on macOS."
+    );
+  }
+  const rawStateDir = environment.MOBILE_USE_IOS_STATE_DIR;
+  if (rawStateDir !== void 0 && !validDarwinLocalPath(rawStateDir)) {
+    throw coreDeviceFailure(
+      "IOS_RUNTIME_CONFIG_INVALID",
+      "MOBILE_USE_IOS_STATE_DIR must be a clean absolute local directory path on macOS."
+    );
+  }
+  const rawBtAddress = environment.MOBILE_USE_IOS_BT_ADDRESS;
+  if (rawBtAddress !== void 0 && !validBluetoothAddress(rawBtAddress)) {
+    throw coreDeviceFailure(
+      "IOS_RUNTIME_CONFIG_INVALID",
+      "MOBILE_USE_IOS_BT_ADDRESS must be a 6-byte Bluetooth MAC address such as AA:BB:CC:DD:EE:FF."
+    );
+  }
+  const defaultStateDir = path5.posix.join(homedir2 || "/tmp", "Library", "Caches", "mobile-use", "ios-bridge");
+  const stateDirectory = rawStateDir ?? (validDarwinLocalPath(defaultStateDir) ? defaultStateDir : "/tmp/mobile-use-ios-bridge");
+  return {
+    stateDirectory,
+    ...rawBridgePath !== void 0 ? { bridgePath: rawBridgePath } : {},
+    ...rawBtAddress !== void 0 ? { bluetoothAddress: rawBtAddress.trim() } : {}
   };
 }
-
-// src/ios/setup.ts
-var iosErrorBindings = /* @__PURE__ */ new WeakMap();
-function isManagedIosEndpointId(endpointId) {
-  return endpointId.startsWith("ios:usb:");
-}
-function tagIosErrorBinding(error62, managed) {
-  if (typeof error62 === "object" && error62 !== null && !iosErrorBindings.has(error62)) {
-    iosErrorBindings.set(error62, managed);
-  }
-  return error62;
-}
-function getIosErrorBinding(error62) {
-  return typeof error62 === "object" && error62 !== null ? iosErrorBindings.get(error62) : void 0;
-}
-var iosErrorCodes = /* @__PURE__ */ new Set([
-  "WDA_CONFIG_INVALID",
-  "WDA_UNAVAILABLE",
-  "WDA_RESPONSE_INVALID",
-  "WDA_SESSION_CONFLICT",
-  "TRANSPORT_LOST",
-  "DEVICE_NOT_FOUND",
-  "DEVICE_UNSUPPORTED",
-  "UNSUPPORTED_HOST",
-  "IOS_RUNTIME_CONFIG_INVALID",
-  "IOS_RUNTIME_NOT_READY",
-  "IOS_RUNTIME_CONFLICT",
-  "IOS_RUNTIME_FAILED",
-  "IOS_RUNTIME_CLEANUP_FAILED",
-  "IOS_USB_UNAVAILABLE"
-]);
-var iosRuntimeErrorCodes = /* @__PURE__ */ new Set([
-  "IOS_RUNTIME_CONFIG_INVALID",
-  "IOS_RUNTIME_NOT_READY",
-  "IOS_RUNTIME_CONFLICT",
-  "IOS_RUNTIME_FAILED",
-  "IOS_RUNTIME_CLEANUP_FAILED"
-]);
-function setupForIosDoctor(doc) {
-  if (doc.status === "runtime-not-ready") {
-    return managedIosSetup;
-  }
-  const isManagedBinding = Boolean(
-    doc.runtime && (doc.runtime.wdaUrl === doc.wdaUrl || doc.runtime.runtimes?.some((entry) => entry.wdaUrl === doc.wdaUrl))
-  );
-  return isManagedBinding ? managedIosSetup : iosSetup;
-}
-function setupForIosError(code, managed = false) {
-  if (!iosErrorCodes.has(code)) return void 0;
-  if (iosRuntimeErrorCodes.has(code)) {
-    return iosRuntimeSetup;
-  }
-  if (code === "IOS_USB_UNAVAILABLE") {
-    return managedIosSetup;
-  }
-  if (code === "WDA_CONFIG_INVALID") {
-    return iosSetup;
-  }
-  return managed ? managedIosSetup : iosSetup;
-}
-function setupForIosDevices(devices, defaultManaged = false) {
-  const selectable = devices.filter((device) => device.selectable);
-  if (selectable.length > 0) {
-    const hasManaged = selectable.some((device) => isManagedIosEndpointId(device.endpointId));
-    const hasExternal = selectable.some((device) => !isManagedIosEndpointId(device.endpointId));
-    if (hasManaged && hasExternal) {
-      return buildIosSelectDeviceSetup("mixed");
+var defaultSystemOps = {
+  runCommand(executable, args, timeoutMs, signal) {
+    checkCancelled(signal);
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (fn) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+        fn();
+      };
+      const child = spawn2(executable, [...args], {
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.setEncoding("utf8");
+      child.stderr.setEncoding("utf8");
+      child.stdout.on("data", (chunk) => {
+        if (stdout.length < 256 * 1024) stdout += chunk;
+      });
+      child.stderr.on("data", (chunk) => {
+        if (stderr.length < 256 * 1024) stderr += chunk;
+      });
+      const onAbort = () => {
+        child.kill("SIGTERM");
+        finish(() => reject(new MobileUseError("CANCELLED", "The operation was cancelled.", "Observe again before continuing.")));
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        finish(() => reject(coreDeviceFailure("IOS_RUNTIME_FAILED", `Command timed out: ${executable}`)));
+      }, timeoutMs);
+      child.once("error", () => {
+        finish(() => reject(coreDeviceFailure("IOS_RUNTIME_CONFIG_INVALID", `Required Xcode developer tool is unavailable: ${executable}`)));
+      });
+      child.once("close", (code) => {
+        if (code === 0) {
+          finish(() => resolve(stdout));
+        } else {
+          const summary = stderr.trim().split(/\r?\n/)[0] || `${executable} exited with status ${String(code)}`;
+          finish(() => reject(coreDeviceFailure("IOS_RUNTIME_CONFIG_INVALID", summary)));
+        }
+      });
+    });
+  },
+  spawnDaemon(executable, args, extraEnv) {
+    const child = spawn2(executable, [...args], {
+      stdio: ["pipe", "pipe", "pipe"],
+      env: extraEnv ? { ...process.env, ...extraEnv } : process.env
+    });
+    const exited = new Promise((resolve) => {
+      child.once("close", (code) => resolve(code));
+      child.once("error", () => resolve(null));
+    });
+    return {
+      stdin: child.stdin,
+      stdout: child.stdout,
+      stderr: child.stderr,
+      exited,
+      kill() {
+        if (!child.killed) {
+          child.kill("SIGTERM");
+        }
+      }
+    };
+  },
+  async fileExists(targetPath) {
+    try {
+      const info = await lstat3(targetPath);
+      return info.isFile();
+    } catch {
+      return false;
     }
-    return buildIosSelectDeviceSetup(hasManaged);
+  },
+  async ensureDir(dirPath) {
+    await mkdir(dirPath, { recursive: true, mode: 448 });
+  },
+  async writeText(filePath, content) {
+    await writeFile2(filePath, content, { encoding: "utf8", mode: 384 });
+  },
+  async chmodExecutable(filePath) {
+    await chmod(filePath, 448);
+  },
+  async atomicRename(fromPath, toPath) {
+    await rename(fromPath, toPath);
+  },
+  async removeForce(targetPath) {
+    await rm3(targetPath, { force: true });
   }
-  if (devices.some((device) => isManagedIosEndpointId(device.endpointId) && device.reason?.includes("MOBILE_USE_IOS_RUNNER_BUNDLE_ID"))) {
-    return iosRuntimeSetup;
+};
+var knownBridgeCodes = /* @__PURE__ */ new Set([
+  "UNSUPPORTED_HOST",
+  "INVALID_INPUT",
+  "UNSUPPORTED_OPERATION",
+  "DEVICE_NOT_FOUND",
+  "DEVICE_UNAUTHORIZED",
+  "DEVICE_UNSUPPORTED",
+  "TRANSPORT_LOST",
+  "HIERARCHY_UNAVAILABLE",
+  "DISPLAY_STATE_UNAVAILABLE",
+  "CAPTURE_UNAVAILABLE",
+  "APP_LIST_UNAVAILABLE",
+  "APP_LAUNCH_FAILED",
+  "APP_TERMINATE_FAILED",
+  "APP_INSTALL_FAILED",
+  "APP_UNINSTALL_FAILED",
+  "RECORDING_CAPABILITIES_UNAVAILABLE",
+  "RECORDING_FAILED",
+  "RECORDING_NOT_FOUND",
+  "RECORDING_STOP_FAILED",
+  "IOS_RUNTIME_CONFIG_INVALID",
+  "IOS_RUNTIME_NOT_READY",
+  "IOS_RUNTIME_FAILED"
+]);
+function mapBridgeError(raw, actionMayHaveRun = false) {
+  if (isRecord(raw) && typeof raw.code === "string" && typeof raw.message === "string") {
+    const code = knownBridgeCodes.has(raw.code) ? raw.code : "IOS_RUNTIME_FAILED";
+    return coreDeviceFailure(code, raw.message, actionMayHaveRun);
   }
-  if (devices.length > 0) {
-    const hasManaged = devices.some((device) => isManagedIosEndpointId(device.endpointId));
-    return hasManaged ? managedIosSetup : iosSetup;
-  }
-  return defaultManaged ? managedIosSetup : iosSetup;
+  return coreDeviceFailure("IOS_RUNTIME_FAILED", void 0, actionMayHaveRun);
 }
+var SwiftCoreDeviceBridge = class {
+  constructor(environment = process.env, ops = {}) {
+    this.environment = environment;
+    this.ops = { ...defaultSystemOps, ...ops };
+  }
+  environment;
+  onLost;
+  ops;
+  cachedHost;
+  compilePromise;
+  daemon;
+  daemonReadyPromise;
+  pending = /* @__PURE__ */ new Map();
+  closing = false;
+  readConfig() {
+    return readCoreDeviceConfig(
+      this.environment,
+      this.ops.platform ?? process.platform,
+      this.ops.homedir ?? os.homedir()
+    );
+  }
+  async stateDirectory(signal) {
+    checkCancelled(signal);
+    const config2 = this.readConfig();
+    await this.ops.ensureDir(config2.stateDirectory);
+    return config2.stateDirectory;
+  }
+  async hostInfo(signal) {
+    checkCancelled(signal);
+    const config2 = this.readConfig();
+    if (this.cachedHost) return this.cachedHost;
+    if (!this.compilePromise) {
+      this.compilePromise = this.prepareHostAndBinary(config2, signal).finally(() => {
+        this.compilePromise = void 0;
+      });
+    }
+    const info = await this.compilePromise;
+    checkCancelled(signal);
+    this.cachedHost = info;
+    return info;
+  }
+  async prepareHostAndBinary(config2, signal) {
+    const xcodeOut = await this.ops.runCommand("/usr/bin/xcodebuild", ["-version"], 15e3, signal);
+    const parsedXcode = parseXcodeVersion(xcodeOut);
+    if (!parsedXcode) {
+      throw coreDeviceFailure(
+        "IOS_RUNTIME_CONFIG_INVALID",
+        "Could not parse Xcode version from xcodebuild -version. Ensure full Xcode 16+ is installed and selected."
+      );
+    }
+    if (parsedXcode.major < MIN_COREDEVICE_XCODE_MAJOR) {
+      throw coreDeviceFailure(
+        "DEVICE_UNSUPPORTED",
+        `Signing-free CoreDevice iOS 18+ mode requires Xcode ${MIN_COREDEVICE_XCODE_MAJOR}.0+ (found Xcode ${parsedXcode.version}).`
+      );
+    }
+    await this.ops.runCommand("/usr/bin/xcrun", ["devicectl", "--version"], 15e3, signal);
+    if (config2.bridgePath) {
+      if (!await this.ops.fileExists(config2.bridgePath)) {
+        throw coreDeviceFailure(
+          "IOS_RUNTIME_CONFIG_INVALID",
+          `Configured MOBILE_USE_IOS_BRIDGE_PATH does not exist: ${config2.bridgePath}`
+        );
+      }
+      return { xcodeVersion: parsedXcode.version, xcodeMajor: parsedXcode.major, bridgePath: config2.bridgePath };
+    }
+    await this.ops.ensureDir(config2.stateDirectory);
+    const binaryName = `ios-usb-bridge-${COREDEVICE_BRIDGE_SOURCE_SHA256.slice(0, 16)}-xc${parsedXcode.major}_${parsedXcode.minor}`;
+    const finalBinPath = path5.posix.join(config2.stateDirectory, binaryName);
+    if (await this.ops.fileExists(finalBinPath)) {
+      return { xcodeVersion: parsedXcode.version, xcodeMajor: parsedXcode.major, bridgePath: finalBinPath };
+    }
+    const nonce = randomUUID4();
+    const tempSwiftPath = path5.posix.join(config2.stateDirectory, `.bridge-${nonce}.swift`);
+    const tempBinPath = path5.posix.join(config2.stateDirectory, `.bridge-${nonce}.bin`);
+    try {
+      await this.ops.writeText(tempSwiftPath, COREDEVICE_BRIDGE_SWIFT_SOURCE);
+      await this.ops.runCommand(
+        "/usr/bin/xcrun",
+        [
+          "swiftc",
+          "-O",
+          "-framework",
+          "AppKit",
+          "-framework",
+          "AVFoundation",
+          "-framework",
+          "CoreMedia",
+          "-framework",
+          "CoreMediaIO",
+          "-framework",
+          "IOBluetooth",
+          tempSwiftPath,
+          "-o",
+          tempBinPath
+        ],
+        9e4,
+        signal
+      );
+      await this.ops.chmodExecutable(tempBinPath);
+      await this.ops.atomicRename(tempBinPath, finalBinPath);
+      return { xcodeVersion: parsedXcode.version, xcodeMajor: parsedXcode.major, bridgePath: finalBinPath };
+    } finally {
+      await this.ops.removeForce(tempSwiftPath);
+      await this.ops.removeForce(tempBinPath);
+    }
+  }
+  async ensureDaemon(signal) {
+    checkCancelled(signal);
+    if (this.closing) throw coreDeviceFailure("SERVER_STOPPED");
+    if (this.daemon) return this.daemon;
+    if (!this.daemonReadyPromise) {
+      this.daemonReadyPromise = (async () => {
+        const config2 = this.readConfig();
+        const info = await this.hostInfo(signal);
+        const proc = this.ops.spawnDaemon(
+          info.bridgePath,
+          [],
+          config2.bluetoothAddress ? { MOBILE_USE_IOS_BT_ADDRESS: config2.bluetoothAddress } : void 0
+        );
+        this.attachDaemonStreams(proc);
+        this.daemon = proc;
+        return proc;
+      })().finally(() => {
+        this.daemonReadyPromise = void 0;
+      });
+    }
+    const handle = await this.daemonReadyPromise;
+    checkCancelled(signal);
+    return handle;
+  }
+  attachDaemonStreams(proc) {
+    let buffer = "";
+    proc.stdout.setEncoding("utf8");
+    proc.stdout.on("data", (chunk) => {
+      buffer += chunk;
+      if (Buffer.byteLength(buffer, "utf8") > MAX_NDJSON_LINE_BYTES) {
+        buffer = "";
+        this.failDaemon(coreDeviceFailure("IOS_RUNTIME_FAILED", "CoreDevice bridge output exceeded size limit.", true));
+        proc.kill();
+        return;
+      }
+      let newlineIndex = buffer.indexOf("\n");
+      while (newlineIndex >= 0) {
+        const line = buffer.slice(0, newlineIndex).trim();
+        buffer = buffer.slice(newlineIndex + 1);
+        newlineIndex = buffer.indexOf("\n");
+        if (!line) continue;
+        this.handleDaemonLine(line);
+      }
+    });
+    proc.exited.then(() => {
+      if (this.daemon === proc) {
+        this.daemon = void 0;
+      }
+      if (!this.closing) {
+        this.failDaemon(coreDeviceFailure("TRANSPORT_LOST", "The local CoreDevice USB bridge exited unexpectedly.", true));
+        this.onLost?.();
+      }
+    });
+  }
+  handleDaemonLine(line) {
+    let parsed;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (!isRecord(parsed) || typeof parsed.id !== "string") return;
+    const entry = this.pending.get(parsed.id);
+    if (!entry) return;
+    this.pending.delete(parsed.id);
+    entry.cleanup();
+    if (parsed.ok === true && isRecord(parsed.result)) {
+      entry.resolve(parsed.result);
+    } else {
+      entry.reject(mapBridgeError(parsed.error));
+    }
+  }
+  failDaemon(error62) {
+    for (const [id, entry] of [...this.pending.entries()]) {
+      this.pending.delete(id);
+      entry.cleanup();
+      entry.reject(error62);
+    }
+  }
+  async request(method, params, signal, mutating = false, timeoutMs = DEFAULT_BRIDGE_TIMEOUT_MS) {
+    const proc = await this.ensureDaemon(signal);
+    checkCancelled(signal);
+    const id = randomUUID4();
+    return new Promise((resolve, reject) => {
+      const onAbort = () => {
+        this.pending.delete(id);
+        cleanup();
+        reject(
+          new MobileUseError(
+            "CANCELLED",
+            "The operation was cancelled.",
+            "Observe again before continuing.",
+            false,
+            mutating
+          )
+        );
+      };
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        cleanup();
+        reject(coreDeviceFailure("IOS_RUNTIME_FAILED", `CoreDevice bridge request timed out (${method}).`, mutating));
+      }, timeoutMs);
+      const cleanup = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.pending.set(id, {
+        resolve,
+        reject: (err) => {
+          reject(
+            mutating && !err.actionMayHaveRun ? new MobileUseError(err.code, err.message, err.remediation, err.retryable, true) : err
+          );
+        },
+        cleanup
+      });
+      const payload = `${JSON.stringify({ id, method, params })}
+`;
+      proc.stdin.write(payload, "utf8", (writeErr) => {
+        if (writeErr) {
+          if (this.pending.delete(id)) {
+            cleanup();
+            reject(coreDeviceFailure("TRANSPORT_LOST", "Failed writing to CoreDevice USB bridge.", mutating));
+          }
+        }
+      });
+    });
+  }
+  async listDevices(signal) {
+    const res = await this.request("list_devices", {}, signal);
+    if (!Array.isArray(res.devices)) throw coreDeviceFailure("IOS_RUNTIME_FAILED", "Malformed device list from CoreDevice bridge.");
+    return res.devices.flatMap((item) => {
+      if (!isRecord(item) || typeof item.udid !== "string" || !item.udid) return [];
+      return [{
+        udid: item.udid,
+        coreDeviceId: typeof item.coreDeviceId === "string" ? item.coreDeviceId : item.udid,
+        name: typeof item.name === "string" ? item.name : "",
+        model: typeof item.model === "string" && item.model ? item.model : "iPhone",
+        iosVersion: typeof item.iosVersion === "string" ? item.iosVersion : "",
+        transport: typeof item.transport === "string" ? item.transport : "unknown",
+        pairingState: typeof item.pairingState === "string" ? item.pairingState : "unpaired",
+        tunnelState: typeof item.tunnelState === "string" ? item.tunnelState : "disconnected",
+        developerMode: typeof item.developerMode === "string" ? item.developerMode : "disabled",
+        ddiServicesAvailable: item.ddiServicesAvailable === true,
+        ...typeof item.btPaired === "boolean" ? { btPaired: item.btPaired } : {}
+      }];
+    });
+  }
+  async readContext(udid, deviceName, signal) {
+    const res = await this.request("context", { udid, ...deviceName ? { deviceName } : {} }, signal);
+    if (typeof res.locked !== "boolean" || !isRecord(res.display) || typeof res.display.width !== "number" || typeof res.display.height !== "number" || typeof res.display.scale !== "number" || typeof res.display.rotation !== "number" || !isRecord(res.app) || typeof res.app.bundleId !== "string" || typeof res.app.pid !== "number") {
+      throw coreDeviceFailure("DISPLAY_STATE_UNAVAILABLE", "CoreDevice returned malformed display or foreground context.");
+    }
+    return {
+      locked: res.locked,
+      display: {
+        width: res.display.width,
+        height: res.display.height,
+        scale: res.display.scale,
+        rotation: res.display.rotation
+      },
+      app: {
+        bundleId: res.app.bundleId,
+        pid: res.app.pid
+      }
+    };
+  }
+  async readHierarchy(udid, signal) {
+    const res = await this.request("hierarchy", { udid }, signal);
+    if (!("root" in res)) {
+      throw coreDeviceFailure("HIERARCHY_UNAVAILABLE", "CoreDevice did not return an accessibility root element.");
+    }
+    return res.root;
+  }
+  async captureScreenshot(udid, deviceName, signal) {
+    const res = await this.request("screenshot", { udid, ...deviceName ? { deviceName } : {} }, signal);
+    if (typeof res.pngBase64 !== "string" || typeof res.width !== "number" || typeof res.height !== "number") {
+      throw coreDeviceFailure("CAPTURE_UNAVAILABLE", "CoreDevice returned malformed screenshot data.");
+    }
+    return {
+      png: Buffer.from(res.pngBase64, "base64"),
+      width: res.width,
+      height: res.height
+    };
+  }
+  async tap(udid, normX, normY, signal, meta3) {
+    await this.request("tap", { udid, normX, normY, ...meta3 }, signal, true);
+  }
+  async doubleTap(udid, normX, normY, delayMs, signal, meta3) {
+    const res = await this.request("double_tap", { udid, normX, normY, delayMs, ...meta3 }, signal, true);
+    return typeof res.actualGapMs === "number" && res.actualGapMs >= 0 ? Math.round(res.actualGapMs) : delayMs;
+  }
+  async longPress(udid, normX, normY, signal, meta3) {
+    await this.request("long_press", { udid, normX, normY, ...meta3 }, signal, true);
+  }
+  async swipe(udid, fromNormX, fromNormY, toNormX, toNormY, durationMs, signal, meta3) {
+    await this.request(
+      "swipe",
+      { udid, fromNormX, fromNormY, toNormX, toNormY, durationMs, ...meta3 },
+      signal,
+      true
+    );
+  }
+  async home(udid, signal, meta3) {
+    await this.request("home", { udid, ...meta3 }, signal, true);
+  }
+  async enter(udid, signal, meta3) {
+    await this.request("enter", { udid, ...meta3 }, signal, true);
+  }
+  async typeText(udid, text, signal, meta3) {
+    await this.request("type_text", { udid, text, ...meta3 }, signal, true);
+  }
+  async wake(udid, dismissSwipe, signal, meta3) {
+    await this.request("wake", { udid, dismissSwipe, ...meta3 }, signal, true);
+  }
+  async listApps(udid, signal) {
+    const res = await this.request("list_apps", { udid }, signal);
+    if (!Array.isArray(res.bundleIds) || !res.bundleIds.every((id) => typeof id === "string")) {
+      throw coreDeviceFailure("APP_LIST_UNAVAILABLE", "CoreDevice returned malformed installed app list.");
+    }
+    return res.bundleIds;
+  }
+  async launchApp(udid, bundleId, signal) {
+    await this.request("launch_app", { udid, bundleId }, signal, true);
+  }
+  async terminateApp(udid, pid, signal) {
+    await this.request("terminate_app", { udid, pid }, signal, true);
+  }
+  async installApp(udid, ipaPath, signal) {
+    await this.request("install_app", { udid, ipaPath }, signal, true, INSTALL_BRIDGE_TIMEOUT_MS);
+  }
+  async uninstallApp(udid, bundleId, signal) {
+    await this.request("uninstall_app", { udid, bundleId }, signal, true, INSTALL_BRIDGE_TIMEOUT_MS);
+  }
+  async recordingCapabilities(udid, deviceName, signal) {
+    await this.request("recording_capabilities", { udid, ...deviceName ? { deviceName } : {} }, signal);
+  }
+  parseBridgeRecording(res) {
+    const validStates = /* @__PURE__ */ new Set(["starting", "recording", "completed-unsaved", "stopped-failed"]);
+    if (typeof res.recordingId !== "string" || typeof res.udid !== "string" || typeof res.state !== "string" || !validStates.has(res.state) || typeof res.stagingPath !== "string") {
+      throw coreDeviceFailure("RECORDING_FAILED", "CoreDevice returned malformed recording status.");
+    }
+    return {
+      recordingId: res.recordingId,
+      udid: res.udid,
+      state: res.state,
+      stagingPath: res.stagingPath,
+      ...typeof res.timeLimitSeconds === "number" ? { timeLimitSeconds: res.timeLimitSeconds } : {},
+      ...typeof res.error === "string" ? { error: res.error } : {}
+    };
+  }
+  async recordingStart(params, signal) {
+    const res = await this.request("recording_start", { ...params }, signal, true);
+    return this.parseBridgeRecording(res);
+  }
+  async recordingStatus(recordingId, signal) {
+    const res = await this.request("recording_status", { recordingId }, signal, false);
+    return this.parseBridgeRecording(res);
+  }
+  async recordingStop(recordingId, signal) {
+    const res = await this.request("recording_stop", { recordingId }, signal, true);
+    return this.parseBridgeRecording(res);
+  }
+  async close() {
+    this.closing = true;
+    const active = this.daemon;
+    this.daemon = void 0;
+    this.failDaemon(coreDeviceFailure("SERVER_STOPPED", "The mobile-use service has stopped."));
+    if (active) {
+      active.kill();
+      await active.exited;
+    }
+  }
+};
+
+// src/ios/coredevice-service.ts
+import { randomUUID as randomUUID5 } from "node:crypto";
+import { createReadStream as createReadStream2 } from "node:fs";
+import { open as open3, rm as rm4 } from "node:fs/promises";
+import path7 from "node:path";
+import { pipeline as pipeline2 } from "node:stream/promises";
 
 // src/ios/apps.ts
-import { access as access2, constants as constants3, lstat as lstat3, realpath as realpath3 } from "node:fs/promises";
-import path5 from "node:path";
+import { access as access2, constants as constants3, lstat as lstat4, realpath as realpath3 } from "node:fs/promises";
+import path6 from "node:path";
 
 // src/ios/wda.ts
 var sessionIdSchema = external_exports.string().regex(/^[A-Za-z0-9-]{1,128}$/);
@@ -53545,10 +55235,10 @@ var WdaClient = class {
   }
   url;
   timeoutMs;
-  async request(method, path6, signal, body, mutating = false, expectedSession) {
+  async request(method, path8, signal, body, mutating = false, expectedSession) {
     checkCancelled(signal);
     try {
-      const response = await fetch(`${this.url}${path6}`, {
+      const response = await fetch(`${this.url}${path8}`, {
         method,
         redirect: "error",
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs),
@@ -53629,8 +55319,8 @@ var WdaClient = class {
     if (!parsed.success || parsed.data.sessionId !== response.sessionId) throw wdaFailure("WDA_RESPONSE_INVALID", true);
     return parsed.data.sessionId;
   }
-  async command(sessionId, method, path6, signal, body, mutating = method === "POST") {
-    return (await this.request(method, `/session/${sessionId}${path6}`, signal, body, mutating, sessionId)).value;
+  async command(sessionId, method, path8, signal, body, mutating = method === "POST") {
+    return (await this.request(method, `/session/${sessionId}${path8}`, signal, body, mutating, sessionId)).value;
   }
   async home(sessionId, signal) {
     await this.request("POST", "/wda/homescreen", signal, {}, true, sessionId);
@@ -53770,7 +55460,7 @@ var MAX_IOS_APP_LIST_BYTES = 2 * 1024 * 1024;
 var MAX_IOS_APP_COUNT = 1e4;
 var MAX_IPA_BYTES = 1024 * 1024 * 1024;
 var defaultIpaFs = {
-  lstat: (targetPath) => lstat3(targetPath),
+  lstat: (targetPath) => lstat4(targetPath),
   realpath: (targetPath) => realpath3(targetPath),
   accessReadable: (targetPath) => access2(targetPath, constants3.R_OK)
 };
@@ -53779,14 +55469,14 @@ function validIpaPath(value, platform) {
   if (platform === "win32") {
     if (!/^[A-Za-z]:\\/.test(value) || value.slice(2).includes(":") || value.includes("/")) return false;
     const parts = value.slice(3).split("\\");
-    return parts.every((part) => part.length > 0 && part !== "." && part !== ".." && !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(part)) && path5.win32.extname(value).toLowerCase() === ".ipa";
+    return parts.every((part) => part.length > 0 && part !== "." && part !== ".." && !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(part)) && path6.win32.extname(value).toLowerCase() === ".ipa";
   }
   if (platform === "darwin" || platform === "linux") {
     if (!value.startsWith("/") || value.startsWith("//") || value === "/") return false;
     const parts = value.slice(1).split("/");
     if (!parts.every((part) => part.length > 0 && part !== "." && part !== "..")) return false;
     if (parts[0] === "dev" || parts[0] === "proc" || parts[0] === "sys") return false;
-    return path5.posix.extname(value).toLowerCase() === ".ipa";
+    return path6.posix.extname(value).toLowerCase() === ".ipa";
   }
   return false;
 }
@@ -54019,13 +55709,1671 @@ function parseIosHierarchy(xml, scale, appId, display) {
 function matchesWdaElement(node2, live, scale) {
   return node2.element.className === live.type && node2.name === live.name && node2.element.label === live.label && node2.element.text === (live.value || (node2.element.editable ? "" : live.label)) && node2.element.enabled === live.enabled && live.visible && JSON.stringify(node2.element.bounds) === JSON.stringify(pixels(live.rect, scale));
 }
+var axRoleToXcuiType = {
+  Application: "XCUIElementTypeApplication",
+  Window: "XCUIElementTypeWindow",
+  Button: "XCUIElementTypeButton",
+  Link: "XCUIElementTypeLink",
+  Cell: "XCUIElementTypeCell",
+  Switch: "XCUIElementTypeSwitch",
+  TextField: "XCUIElementTypeTextField",
+  SearchField: "XCUIElementTypeSearchField",
+  TextView: "XCUIElementTypeTextView",
+  TextArea: "XCUIElementTypeTextView",
+  SecureTextField: "XCUIElementTypeSecureTextField",
+  StaticText: "XCUIElementTypeStaticText",
+  Image: "XCUIElementTypeImage",
+  Tab: "XCUIElementTypeTab",
+  TabBar: "XCUIElementTypeTabBar",
+  NavigationBar: "XCUIElementTypeNavigationBar",
+  Icon: "XCUIElementTypeIcon",
+  CheckBox: "XCUIElementTypeCheckBox",
+  RadioButton: "XCUIElementTypeRadioButton",
+  Toggle: "XCUIElementTypeToggle",
+  SegmentedControl: "XCUIElementTypeSegmentedControl",
+  Slider: "XCUIElementTypeSlider",
+  Stepper: "XCUIElementTypeStepper",
+  PickerWheel: "XCUIElementTypePickerWheel",
+  MenuItem: "XCUIElementTypeMenuItem",
+  PopUpButton: "XCUIElementTypePopUpButton",
+  Key: "XCUIElementTypeKey",
+  ScrollView: "XCUIElementTypeScrollView",
+  ScrollArea: "XCUIElementTypeScrollView",
+  Table: "XCUIElementTypeTable",
+  CollectionView: "XCUIElementTypeCollectionView",
+  WebView: "XCUIElementTypeWebView",
+  Outline: "XCUIElementTypeOutline",
+  Other: "XCUIElementTypeOther",
+  Group: "XCUIElementTypeOther"
+};
+function normalizeCoreDeviceRole(rawType) {
+  if (typeof rawType !== "string" || rawType.length === 0 || rawType.length > 128) invalid();
+  if (/^XCUIElementType[A-Za-z]+$/.test(rawType)) return rawType;
+  const stripped = rawType.startsWith("AX") && rawType.length > 2 ? rawType.slice(2) : rawType;
+  const mapped = axRoleToXcuiType[stripped];
+  if (mapped) return mapped;
+  if (/^[A-Za-z]+$/.test(stripped)) return `XCUIElementType${stripped}`;
+  return invalid();
+}
+function parseCoreDeviceHierarchy(root, scale, appId, display) {
+  if (!isRecord(root)) invalid();
+  const pending = [
+    { value: root, path: "0", depth: 0, window: null }
+  ];
+  const nodes = [];
+  let visited = 0;
+  let bytes = 0;
+  let protectedContentOmitted = false;
+  let secureFieldFocused = false;
+  let focusedEditableIndices = [];
+  const readString = (record2, key) => {
+    const value = record2[key];
+    if (value === void 0 || value === null) return "";
+    if (typeof value !== "string" || value.length > 4096) invalid();
+    return value;
+  };
+  const readBool = (record2, key, fallback) => {
+    const value = record2[key];
+    if (value === void 0 || value === null) return fallback;
+    if (typeof value !== "boolean") invalid();
+    return value;
+  };
+  const readCoord = (record2, key) => {
+    const frame = isRecord(record2.frame) ? record2.frame : record2;
+    const value = frame[key];
+    if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > 32768) invalid();
+    return value;
+  };
+  const containsFocusedDescendant = (entry, depth) => {
+    if (!isRecord(entry) || depth > 64) return false;
+    if (entry.focused === true) return true;
+    if (!Array.isArray(entry.children)) return false;
+    return entry.children.some((child) => containsFocusedDescendant(child, depth + 1));
+  };
+  while (pending.length) {
+    const current = pending.pop();
+    if (!current || !isRecord(current.value) || ++visited > 2e3 || current.depth > 64) invalid();
+    const type = normalizeCoreDeviceRole(current.value.type ?? current.value.role);
+    if (type === "XCUIElementTypeApplication" && current.depth !== 0) invalid();
+    const isSecure = type === "XCUIElementTypeSecureTextField" || current.value.secure === true;
+    if (isSecure) {
+      protectedContentOmitted = true;
+      if (containsFocusedDescendant(current.value, current.depth)) {
+        secureFieldFocused = true;
+      }
+      continue;
+    }
+    const x = readCoord(current.value, "x");
+    const y = readCoord(current.value, "y");
+    const width = readCoord(current.value, "width");
+    const height = readCoord(current.value, "height");
+    if (width < 0 || height < 0) invalid();
+    const bounds = pixels({ x, y, width, height }, scale);
+    const name = readString(current.value, "name") || readString(current.value, "identifier");
+    const label = readString(current.value, "label");
+    const value = readString(current.value, "value");
+    const enabled = readBool(current.value, "enabled", true);
+    const visible = readBool(current.value, "visible", true);
+    const rawFocused = readBool(current.value, "focused", false);
+    const window2 = type === "XCUIElementTypeWindow" ? JSON.stringify([name, bounds]) : current.window;
+    if (visible === true && bounds.width > 0 && bounds.height > 0 && intersects(bounds, { x: 0, y: 0, width: display.width, height: display.height }) && (name || label || value || pointerTypes.has(type) || scrollTypes.has(type))) {
+      const editable = editorTypes.has(type);
+      const element = {
+        bounds,
+        className: type,
+        label,
+        text: value || (editable ? "" : label),
+        resourceId: name || null,
+        packageName: appId,
+        editable,
+        enabled,
+        focused: editable ? false : null,
+        password: false,
+        clickable: pointerTypes.has(type),
+        scrollable: scrollTypes.has(type)
+      };
+      bytes += Buffer.byteLength(JSON.stringify(element));
+      if (nodes.length >= 500 || bytes > 512 * 1024) invalid();
+      if (editable && rawFocused === true) {
+        focusedEditableIndices.push(nodes.length);
+      }
+      nodes.push({ element, name, path: current.path, window: window2 });
+    }
+    const children2 = current.value.children;
+    if (children2 !== void 0) {
+      if (!Array.isArray(children2)) invalid();
+      for (let index = children2.length - 1; index >= 0; index--) {
+        pending.push({
+          value: children2[index],
+          path: `${current.path}.${index}`,
+          depth: current.depth + 1,
+          window: window2
+        });
+      }
+    }
+  }
+  if (focusedEditableIndices.length === 1) {
+    const idx = focusedEditableIndices[0];
+    nodes[idx].element.focused = true;
+  } else if (focusedEditableIndices.length > 1) {
+    for (const node2 of nodes) {
+      if (node2.element.editable) node2.element.focused = null;
+    }
+  }
+  return { nodes, protectedContentOmitted, secureFieldFocused };
+}
 function nodeSignature(node2) {
   return JSON.stringify([node2.element, node2.name, node2.path, node2.window]);
 }
 
+// src/prompts/multi-platform/ios-setup.ts
+var iosSetup = {
+  stage: "connection",
+  steps: [
+    "Use a real, manually unlocked iOS 17+ iPhone/iPad and a dedicated, user-built and signed Appium WebDriverAgent Runner. Complete Apple device trust and Developer Mode yourself; no signing materials or credentials belong in chat.",
+    "Start the Runner and its forwarding in your own terminal. Set MOBILE_USE_WDA_URL to its exact http://127.0.0.1:<port> endpoint (and optionally MOBILE_USE_IOS_RUNTIME=external if not using USB discovery), then fully restart Copilot. There is no default port or implicit device selection.",
+    "Do not share this Runner with Appium or another controller. An existing foreign WDA session is rejected, never replaced. The plugin does not deploy, sign, pair, start, stop, or uninstall the Runner or forwarding.",
+    "Rerun mobile_doctor and mobile_list_devices, then explicitly select the returned endpoint. Doctor reads status/device metadata only; selection creates an owned WDA session without launching an App or capturing a screen."
+  ]
+};
+var managedIosSetup = {
+  stage: "connection",
+  steps: [
+    "Use Windows with Apple USB services or macOS, go-ios v1.3.2, and a physical iOS 17.4.1+ device for userspace tunnels. The user supplies an already signed/validated Runner and completes pairing, Developer Mode and developer trust manually.",
+    "Configure MOBILE_USE_IOS_RUNNER_BUNDLE_ID with the full .xctrunner ID (managed USB discovery is enabled by default unless MOBILE_USE_IOS_RUNTIME=external is set). Optional MOBILE_USE_WDA_URL may also be set when combining an external WDA endpoint with USB devices. See docs/ios-mvp.md for optional go-ios, signed IPA and state-directory configuration.",
+    "Run mobile_doctor and mobile_list_devices. After explicit approval for the exact USB endpoint, call mobile_ios_runtime with action.kind=start. installRunner defaults to false; true explicitly installs/replaces the configured signed IPA.",
+    "start returns preparing with a runtimeToken; include that runtimeToken (or the chosen endpointId) in every action.kind=status poll so another ready device is not mistaken for this startup. When awaiting-developer-trust, ask the user to verify Developer App trust on that device. Only after confirmation call confirm_trust with this token, then poll status with runtimeToken (or endpointId) until ready. Never confirm for the user or silently install during discovery.",
+    "Once ready, select the USB endpoint and follow the normal mobile_* observation/input flow. Stop with this runtimeToken; invalidate old selections. Runner installation and local pairing/log/image caches are retained."
+  ]
+};
+var iosRuntimeSetup = {
+  stage: "ios-runtime",
+  steps: [
+    "Managed USB iOS requires Apple USB services on Windows or macOS, go-ios v1.3.2 on PATH (or MOBILE_USE_GO_IOS_PATH), and a physical iOS 17.4.1+ device with Developer Mode enabled.",
+    "Set MOBILE_USE_IOS_RUNNER_BUNDLE_ID to the full user-signed WebDriverAgent .xctrunner bundle ID (and optional absolute .ipa path in MOBILE_USE_IOS_RUNNER_IPA, plus ephemeral MOBILE_USE_IOS_TUNNEL_PORT=0 when running multiple USB devices), then reopen Copilot.",
+    "Run mobile_list_devices to inspect attached ios:usb:<UDID> endpoints. After explicit user approval for a chosen USB endpoint, start its managed runtime with mobile_ios_runtime (action.kind=start), poll status with the returned runtimeToken (or the chosen endpointId), confirm Developer App trust on the device when awaiting-developer-trust, then call confirm_trust and poll status with that runtimeToken (or endpointId) until ready."
+  ]
+};
+var coreDeviceIosSetup = {
+  stage: "connection",
+  steps: [
+    "Use macOS with Xcode 16+ installed (Xcode 27+ for pure-USB iOS 27+ UniversalHID) and a physical iOS/iPadOS 18.0+ iPhone or iPad connected over a data-capable USB cable. No WebDriverAgent Runner signing, IPA installation, or go-ios binary is needed.",
+    "Set MOBILE_USE_IOS_RUNTIME=coredevice (and optional MOBILE_USE_IOS_STATE_DIR, MOBILE_USE_IOS_BRIDGE_PATH, or MOBILE_USE_IOS_BT_ADDRESS for iOS 18\u201326 Bluetooth HID matching), then reopen Copilot.",
+    "On the iPhone, tap Trust This Computer when prompted, enable Developer Mode (Settings > Privacy & Security > Developer Mode), and keep the device unlocked while connected to Xcode so Apple DDI services mount. On iOS 18\u201326 (or Xcode 16\u201326), also pair the Mac and iPhone in Bluetooth settings and enable Settings > Accessibility > Touch > AssistiveTouch.",
+    "Run mobile_doctor and mobile_list_devices, then select the ready ios:usb:<UDID> endpoint directly with mobile_select_device without calling mobile_ios_runtime."
+  ]
+};
+function buildIosSelectDeviceSetup(mode) {
+  const firstStep = mode === "coredevice" ? "Show the discovered signing-free CoreDevice USB UDIDs (iOS 27+ pure USB UniversalHID or iOS 18\u201326 USB + macOS Bluetooth HID) and select only the user's explicitly chosen ready ios:usb:<UDID> endpoint." : mode === "mixed" ? "Show the available iOS endpoints\u2014ready USB UDIDs and the configured external WDA endpoint (user-managed forwarding, not independently verified USB discovery)\u2014and select only the user's explicitly chosen endpoint." : mode === true || mode === "managed" ? "Show the USB UDIDs and select only the user's explicitly chosen, ready managed endpoint." : "Show the configured WDA endpoint and ask which endpoint to use unless the user's choice is already explicit. This is user-managed forwarding, not independently verified USB discovery.";
+  const secondStep = mode === "coredevice" ? "Call mobile_select_device to bind the USB CoreDevice target. Selection is not permission to capture or control content; obtain a safe task scope and observe approved non-sensitive content before input." : "Call mobile_select_device to create an exclusive WDA session. Selection is not permission to capture or control content; obtain a safe task scope and observe approved non-sensitive content before input.";
+  return {
+    stage: "select-device",
+    steps: [
+      firstStep,
+      secondStep
+    ]
+  };
+}
+
+// src/ios/setup.ts
+var iosErrorBindings = /* @__PURE__ */ new WeakMap();
+function isManagedIosEndpointId(endpointId) {
+  return endpointId.startsWith("ios:usb:");
+}
+function tagIosErrorBinding(error62, managed) {
+  if (typeof error62 === "object" && error62 !== null && !iosErrorBindings.has(error62)) {
+    iosErrorBindings.set(error62, managed);
+  }
+  return error62;
+}
+function getIosErrorBinding(error62) {
+  return typeof error62 === "object" && error62 !== null ? iosErrorBindings.get(error62) : void 0;
+}
+var iosErrorCodes = /* @__PURE__ */ new Set([
+  "WDA_CONFIG_INVALID",
+  "WDA_UNAVAILABLE",
+  "WDA_RESPONSE_INVALID",
+  "WDA_SESSION_CONFLICT",
+  "TRANSPORT_LOST",
+  "TRANSPORT_UNVERIFIED",
+  "DEVICE_NOT_FOUND",
+  "DEVICE_UNAUTHORIZED",
+  "DEVICE_OFFLINE",
+  "DEVICE_UNSUPPORTED",
+  "UNSUPPORTED_HOST",
+  "IOS_RUNTIME_CONFIG_INVALID",
+  "IOS_RUNTIME_NOT_READY",
+  "IOS_RUNTIME_CONFLICT",
+  "IOS_RUNTIME_FAILED",
+  "IOS_RUNTIME_CLEANUP_FAILED",
+  "IOS_USB_UNAVAILABLE"
+]);
+var iosRuntimeErrorCodes = /* @__PURE__ */ new Set([
+  "IOS_RUNTIME_CONFIG_INVALID",
+  "IOS_RUNTIME_NOT_READY",
+  "IOS_RUNTIME_CONFLICT",
+  "IOS_RUNTIME_FAILED",
+  "IOS_RUNTIME_CLEANUP_FAILED"
+]);
+function setupForIosDoctor(doc) {
+  if ("mode" in doc) {
+    return coreDeviceIosSetup;
+  }
+  if (doc.status === "runtime-not-ready") {
+    return managedIosSetup;
+  }
+  const isManagedBinding = Boolean(
+    doc.runtime && (doc.runtime.wdaUrl === doc.wdaUrl || doc.runtime.runtimes?.some((entry) => entry.wdaUrl === doc.wdaUrl))
+  );
+  return isManagedBinding ? managedIosSetup : iosSetup;
+}
+function setupForIosError(code, managed = false) {
+  if (managed === "coredevice") {
+    return iosErrorCodes.has(code) || code === "UNSUPPORTED_OPERATION" ? coreDeviceIosSetup : void 0;
+  }
+  if (!iosErrorCodes.has(code)) return void 0;
+  if (iosRuntimeErrorCodes.has(code)) {
+    return iosRuntimeSetup;
+  }
+  if (code === "IOS_USB_UNAVAILABLE") {
+    return managedIosSetup;
+  }
+  if (code === "WDA_CONFIG_INVALID") {
+    return iosSetup;
+  }
+  return managed === true || managed === "managed" ? managedIosSetup : iosSetup;
+}
+function setupForIosDevices(devices, defaultManaged = false) {
+  const selectable = devices.filter((device) => device.selectable);
+  if (defaultManaged === "coredevice") {
+    return selectable.length > 0 ? buildIosSelectDeviceSetup("coredevice") : coreDeviceIosSetup;
+  }
+  const fallbackManaged = defaultManaged === true || defaultManaged === "managed";
+  if (selectable.length > 0) {
+    const hasManaged = selectable.some((device) => isManagedIosEndpointId(device.endpointId));
+    const hasExternal = selectable.some((device) => !isManagedIosEndpointId(device.endpointId));
+    if (hasManaged && hasExternal) {
+      return buildIosSelectDeviceSetup("mixed");
+    }
+    return buildIosSelectDeviceSetup(hasManaged);
+  }
+  if (devices.some((device) => isManagedIosEndpointId(device.endpointId) && device.reason?.includes("MOBILE_USE_IOS_RUNNER_BUNDLE_ID"))) {
+    return iosRuntimeSetup;
+  }
+  if (devices.length > 0) {
+    const hasManaged = devices.some((device) => isManagedIosEndpointId(device.endpointId));
+    return hasManaged ? managedIosSetup : iosSetup;
+  }
+  return fallbackManaged ? managedIosSetup : iosSetup;
+}
+
+// src/ios/coredevice-service.ts
+var MAX_RETIRED_TOKENS2 = 256;
+var coreDeviceUnsupported = ["adb", "BACK", "helper-prepare"];
+var invalidatingCodes2 = /* @__PURE__ */ new Set([
+  "TRANSPORT_LOST",
+  "DEVICE_NOT_FOUND",
+  "DEVICE_UNAUTHORIZED",
+  "DEVICE_UNSUPPORTED",
+  "IOS_RUNTIME_NOT_READY",
+  "UNSUPPORTED_HOST"
+]);
+async function awaitTargetQueue2(queue, signal) {
+  if (!signal) {
+    await queue;
+    return;
+  }
+  checkCancelled(signal);
+  await new Promise((resolve, reject) => {
+    const onAbort = () => reject(new MobileUseError("CANCELLED", "The operation was cancelled.", "Observe again before continuing."));
+    signal.addEventListener("abort", onAbort, { once: true });
+    queue.then(
+      () => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      },
+      () => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      }
+    );
+  });
+  checkCancelled(signal);
+}
+function resolveXcodeMajor(xcodeVersion, explicitMajor) {
+  if (explicitMajor !== void 0) return explicitMajor;
+  return parseMajorMinorVersion(xcodeVersion)?.major ?? NATIVE_UHID_XCODE_MAJOR;
+}
+function classifyDeviceEndpoint(raw, xcodeMajor = NATIVE_UHID_XCODE_MAJOR) {
+  const endpointId = `ios:usb:${raw.udid}`;
+  if (raw.transport !== "wired") {
+    return {
+      platform: "ios",
+      endpointId,
+      transportId: raw.udid,
+      kind: "unknown",
+      state: "offline",
+      model: raw.model,
+      selectable: false,
+      reason: "Signing-free CoreDevice mode requires a wired USB cable connection; Wi-Fi-only CoreDevice endpoints are not selectable."
+    };
+  }
+  if (!raw.pairingState.includes("paired")) {
+    return {
+      platform: "ios",
+      endpointId,
+      transportId: raw.udid,
+      kind: "usb",
+      state: "unauthorized",
+      model: raw.model,
+      selectable: false,
+      reason: "Unlock the iPhone and tap Trust This Computer to complete USB pairing with this Mac."
+    };
+  }
+  if (!isSupportedCoreDeviceIosVersion(raw.iosVersion)) {
+    return {
+      platform: "ios",
+      endpointId,
+      transportId: raw.udid,
+      kind: "usb",
+      state: "offline",
+      model: raw.model,
+      selectable: false,
+      reason: `Signing-free CoreDevice mode requires iOS 18.0+ (found iOS ${raw.iosVersion || "unknown"}); use MOBILE_USE_IOS_RUNTIME=managed or external for iOS 17.`
+    };
+  }
+  if (raw.developerMode !== "enabled" || !raw.ddiServicesAvailable) {
+    return {
+      platform: "ios",
+      endpointId,
+      transportId: raw.udid,
+      kind: "usb",
+      state: "offline",
+      model: raw.model,
+      selectable: false,
+      reason: "Enable Developer Mode on the iPhone (Settings > Privacy & Security > Developer Mode) and unlock it while connected to Xcode 16+ so DDI services mount."
+    };
+  }
+  const usesNativeUsbHid = isNativeUsbHidIosVersion(raw.iosVersion) && xcodeMajor >= NATIVE_UHID_XCODE_MAJOR;
+  if (!usesNativeUsbHid && raw.btPaired === false) {
+    return {
+      platform: "ios",
+      endpointId,
+      transportId: raw.udid,
+      kind: "usb",
+      state: "unauthorized",
+      model: raw.model,
+      selectable: false,
+      reason: "iOS 18\u201326 compatibility mode dispatches input via macOS Bluetooth HID: pair this Mac with the iPhone in Bluetooth settings and enable Settings > Accessibility > Touch > AssistiveTouch (or set MOBILE_USE_IOS_BT_ADDRESS)."
+    };
+  }
+  return {
+    platform: "ios",
+    endpointId,
+    transportId: raw.udid,
+    kind: "usb",
+    state: "device",
+    model: raw.model,
+    selectable: true,
+    reason: usesNativeUsbHid ? "Signing-free Xcode 27 CoreDevice + UniversalHID USB endpoint verified via devicectl and Apple DDI (iOS 27+)." : "Signing-free CoreDevice USB + macOS Bluetooth HID compatibility endpoint verified via devicectl and Apple DDI (iOS 18+)."
+  };
+}
+async function validateCoreDeviceRecordingFile(filePath, signal) {
+  try {
+    return await validateRecordingFile(filePath, signal);
+  } catch (error62) {
+    if (error62 instanceof MobileUseError && error62.code === "RECORDING_EXPORT_FAILED") {
+      throw new MobileUseError(
+        "RECORDING_EXPORT_FAILED",
+        "CoreDevice did not produce a finalized MP4 with valid movie, video-track, and sample metadata.",
+        error62.remediation
+      );
+    }
+    throw error62;
+  }
+}
+var CoreDeviceIosService = class {
+  constructor(bridge, now = Date.now, options = {}) {
+    this.bridge = bridge;
+    this.now = now;
+    this.options = options;
+    this.bridge.onLost = (udid) => this.handleBridgeLost(udid);
+  }
+  bridge;
+  now;
+  options;
+  platform = "ios";
+  setupMode = "coredevice";
+  onTargetDisposed;
+  targets = /* @__PURE__ */ new Map();
+  retiredTokens = /* @__PURE__ */ new Map();
+  hostQueue = Promise.resolve();
+  stopped = false;
+  hostLost = false;
+  lifetime = new AbortController();
+  closing;
+  tagError(error62) {
+    return tagIosErrorBinding(error62, "coredevice");
+  }
+  recordRetiredToken(token, reason) {
+    if (this.retiredTokens.has(token)) this.retiredTokens.delete(token);
+    this.retiredTokens.set(token, reason);
+    while (this.retiredTokens.size > MAX_RETIRED_TOKENS2) {
+      const oldest = this.retiredTokens.keys().next().value;
+      if (oldest === void 0) break;
+      this.retiredTokens.delete(oldest);
+    }
+    this.onTargetDisposed?.(token, "retired", { iosManaged: false, iosMode: "coredevice" });
+  }
+  retireTarget(token, reason) {
+    const session = this.targets.get(token);
+    if (!session) return;
+    this.targets.delete(token);
+    session.lost = reason === "lost";
+    session.snapshot = void 0;
+    session.controller.abort();
+    this.cleanupSessionRecordingBestEffort(session);
+    this.recordRetiredToken(token, reason);
+  }
+  cleanupSessionRecordingBestEffort(session) {
+    const rec = session.recording;
+    if (!rec) return;
+    session.recording = void 0;
+    void (async () => {
+      try {
+        if (rec.state === "starting" || rec.state === "recording") {
+          await this.bridge.recordingStop(rec.recordingId);
+        }
+      } catch {
+      }
+      if (!rec.stagingCleaned) {
+        await rm4(rec.stagingPath, { force: true }).catch(() => void 0);
+      }
+    })();
+  }
+  handleBridgeLost(udid) {
+    if (!udid) this.hostLost = true;
+    for (const session of [...this.targets.values()]) {
+      if (!udid || session.udid === udid) {
+        this.retireTarget(session.token, "lost");
+      }
+    }
+  }
+  serializeHost(operation, signal) {
+    const result2 = this.hostQueue.then(async () => {
+      if (this.stopped) throw this.tagError(coreDeviceFailure("SERVER_STOPPED", "The mobile-use service has stopped."));
+      checkCancelled(signal);
+      try {
+        return await operation();
+      } catch (error62) {
+        throw this.tagError(error62);
+      }
+    });
+    this.hostQueue = result2.then(() => void 0, () => void 0);
+    return result2;
+  }
+  requireTarget(token) {
+    const active = this.targets.get(token);
+    if (active) {
+      if (active.lost) {
+        this.retireTarget(token, "lost");
+        throw this.tagError(coreDeviceFailure("TRANSPORT_LOST"));
+      }
+      return active;
+    }
+    const retired = this.retiredTokens.get(token);
+    if (retired === "lost") throw this.tagError(coreDeviceFailure("TRANSPORT_LOST"));
+    if (retired === "stale") {
+      throw this.tagError(
+        new MobileUseError(
+          "STALE_TARGET",
+          "This target token was superseded by a newer selection for the same iOS device.",
+          "Use the newest targetToken returned by mobile_select_device."
+        )
+      );
+    }
+    throw this.tagError(
+      this.hostLost ? coreDeviceFailure("TRANSPORT_LOST") : new MobileUseError(
+        "TARGET_NOT_SELECTED",
+        "No iOS device is selected for this target token.",
+        "Call mobile_list_devices and mobile_select_device before interacting with an iOS device."
+      )
+    );
+  }
+  serializeTarget(token, operation, signal) {
+    if (this.stopped) {
+      return Promise.reject(this.tagError(coreDeviceFailure("SERVER_STOPPED", "The mobile-use service has stopped.")));
+    }
+    try {
+      checkCancelled(signal);
+    } catch (error62) {
+      return Promise.reject(this.tagError(error62));
+    }
+    const existing = this.targets.get(token);
+    if (!existing) {
+      return this.serializeHost(async () => {
+        const resolved = this.requireTarget(token);
+        return operation(resolved);
+      }, signal);
+    }
+    const result2 = existing.queue.then(async () => {
+      if (this.stopped) throw this.tagError(coreDeviceFailure("SERVER_STOPPED", "The mobile-use service has stopped."));
+      checkCancelled(signal);
+      const current = this.requireTarget(token);
+      try {
+        return await operation(current);
+      } catch (error62) {
+        if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
+          this.retireTarget(current.token, "lost");
+        }
+        throw this.tagError(error62);
+      }
+    }, (error62) => {
+      throw this.tagError(error62);
+    });
+    existing.queue = result2.then(() => void 0, () => void 0);
+    return result2;
+  }
+  signal(target, request) {
+    return AbortSignal.any([target.controller.signal, this.lifetime.signal, ...request ? [request] : []]);
+  }
+  async ensure(target, signal) {
+    this.requireTarget(target.token);
+    const host = await this.bridge.hostInfo(signal);
+    const xcodeMajor = resolveXcodeMajor(host.xcodeVersion, host.xcodeMajor);
+    const devices = await this.bridge.listDevices(signal);
+    const match = devices.find((entry) => entry.udid === target.udid);
+    if (!match) {
+      throw coreDeviceFailure("TRANSPORT_LOST", `USB device ${target.udid} is no longer connected.`);
+    }
+    const endpoint = classifyDeviceEndpoint(match, xcodeMajor);
+    if (!endpoint.selectable || match.coreDeviceId !== target.coreDeviceId || match.iosVersion !== target.iosVersion) {
+      throw coreDeviceFailure("TRANSPORT_LOST", endpoint.reason ?? "The selected USB iOS 18+ device is no longer ready.");
+    }
+    this.requireTarget(target.token);
+    checkCancelled(signal);
+    return match;
+  }
+  doctor(signal) {
+    return this.serializeHost(async () => {
+      const host = await this.bridge.hostInfo(signal);
+      const xcodeMajor = resolveXcodeMajor(host.xcodeVersion, host.xcodeMajor);
+      const rawDevices = await this.bridge.listDevices(signal);
+      this.reconcileInventory(rawDevices, xcodeMajor);
+      const selectableRaw = rawDevices.find((entry) => classifyDeviceEndpoint(entry, xcodeMajor).selectable);
+      const fallbackRaw = selectableRaw ?? rawDevices[0];
+      return {
+        status: "ready",
+        platform: "ios",
+        mode: "coredevice",
+        xcodeVersion: host.xcodeVersion,
+        bridgePath: host.bridgePath,
+        deviceCount: rawDevices.length,
+        ...fallbackRaw?.iosVersion ? { iosVersion: fallbackRaw.iosVersion } : {},
+        ...fallbackRaw?.model ? { model: fallbackRaw.model } : {}
+      };
+    }, signal);
+  }
+  reconcileInventory(rawDevices, xcodeMajor = NATIVE_UHID_XCODE_MAJOR) {
+    const readyByUdid = /* @__PURE__ */ new Map();
+    for (const raw of rawDevices) {
+      if (classifyDeviceEndpoint(raw, xcodeMajor).selectable) {
+        readyByUdid.set(raw.udid, raw);
+      }
+    }
+    for (const session of [...this.targets.values()]) {
+      const live = readyByUdid.get(session.udid);
+      if (!live || live.coreDeviceId !== session.coreDeviceId || live.iosVersion !== session.iosVersion) {
+        this.retireTarget(session.token, "lost");
+      }
+    }
+  }
+  listDevices(signal) {
+    return this.serializeHost(async () => {
+      const host = await this.bridge.hostInfo(signal);
+      const xcodeMajor = resolveXcodeMajor(host.xcodeVersion, host.xcodeMajor);
+      const rawDevices = await this.bridge.listDevices(signal);
+      this.reconcileInventory(rawDevices, xcodeMajor);
+      return rawDevices.map((raw) => classifyDeviceEndpoint(raw, xcodeMajor));
+    }, signal);
+  }
+  selectDevice(endpointId, request) {
+    return this.serializeHost(async () => {
+      const signal = AbortSignal.any([this.lifetime.signal, ...request ? [request] : []]);
+      if (!endpointId.startsWith("ios:usb:")) {
+        throw coreDeviceFailure("DEVICE_NOT_FOUND", `Signing-free CoreDevice mode only selects wired ios:usb:<UDID> endpoints (got ${endpointId}).`);
+      }
+      const udid = endpointId.slice("ios:usb:".length);
+      if (!udid) throw coreDeviceFailure("DEVICE_NOT_FOUND");
+      const host = await this.bridge.hostInfo(signal);
+      const xcodeMajor = resolveXcodeMajor(host.xcodeVersion, host.xcodeMajor);
+      const rawDevices = await this.bridge.listDevices(signal);
+      this.reconcileInventory(rawDevices, xcodeMajor);
+      const raw = rawDevices.find((entry) => entry.udid === udid);
+      if (!raw) throw coreDeviceFailure("DEVICE_NOT_FOUND");
+      if (raw.transport !== "wired") {
+        throw new MobileUseError(
+          "TRANSPORT_UNVERIFIED",
+          "Signing-free CoreDevice mode requires a wired USB cable connection.",
+          "Connect the iPhone to this Mac with a data-capable USB cable and retry mobile_select_device."
+        );
+      }
+      if (!raw.pairingState.includes("paired")) {
+        throw coreDeviceFailure("DEVICE_UNAUTHORIZED");
+      }
+      if (!isSupportedCoreDeviceIosVersion(raw.iosVersion)) {
+        throw coreDeviceFailure(
+          "DEVICE_UNSUPPORTED",
+          `Signing-free CoreDevice mode requires iOS 18.0+ (device ${udid} is running iOS ${raw.iosVersion || "unknown"}).`
+        );
+      }
+      if (raw.developerMode !== "enabled" || !raw.ddiServicesAvailable) {
+        throw coreDeviceFailure("IOS_RUNTIME_NOT_READY");
+      }
+      const usesNativeUsbHid = isNativeUsbHidIosVersion(raw.iosVersion) && xcodeMajor >= NATIVE_UHID_XCODE_MAJOR;
+      if (!usesNativeUsbHid && raw.btPaired === false) {
+        throw new MobileUseError(
+          "DEVICE_UNAUTHORIZED",
+          "iOS 18\u201326 signing-free compatibility mode requires macOS Bluetooth pairing with the USB-connected iPhone.",
+          "Pair this Mac and iPhone in Bluetooth settings, enable Settings > Accessibility > Touch > AssistiveTouch on the iPhone, or set MOBILE_USE_IOS_BT_ADDRESS if names differ."
+        );
+      }
+      const matchingActive = [...this.targets.values()].filter(
+        (session) => session.endpointId === endpointId || session.udid === udid
+      );
+      for (const existing of matchingActive) {
+        let settled;
+        do {
+          settled = existing.queue;
+          await awaitTargetQueue2(settled, signal);
+        } while (existing.queue !== settled);
+        this.retireTarget(existing.token, "stale");
+      }
+      const endpoint = classifyDeviceEndpoint(raw, xcodeMajor);
+      const target = {
+        token: randomUUID5(),
+        endpointId,
+        udid: raw.udid,
+        coreDeviceId: raw.coreDeviceId,
+        deviceName: raw.name,
+        model: raw.model,
+        iosVersion: raw.iosVersion,
+        controller: new AbortController(),
+        snapshot: void 0,
+        recording: void 0,
+        lost: false,
+        queue: Promise.resolve()
+      };
+      this.targets.set(target.token, target);
+      try {
+        await this.ensure(target, signal);
+        this.hostLost = false;
+        return {
+          targetToken: target.token,
+          endpoint,
+          identity: {
+            platform: "ios",
+            vendorId: raw.coreDeviceId,
+            iosVersion: raw.iosVersion,
+            model: raw.model,
+            udid: raw.udid
+          },
+          capabilities: {
+            tap: true,
+            swipe: true,
+            text: true,
+            home: true,
+            enter: true,
+            wake: true,
+            appLaunch: true,
+            appTerminate: true,
+            appList: true,
+            appInstall: true,
+            appUninstall: true,
+            screenshot: true,
+            unsupported: coreDeviceUnsupported
+          }
+        };
+      } catch (error62) {
+        this.targets.delete(target.token);
+        this.onTargetDisposed?.(target.token, "cleared");
+        target.controller.abort();
+        throw error62;
+      }
+    }, request);
+  }
+  async readVerifiedUnlockedContext(target, signal) {
+    await this.ensure(target, signal);
+    const context = await this.bridge.readContext(target.udid, target.deviceName, signal);
+    if (context.locked) {
+      throw new MobileUseError(
+        "MANUAL_UNLOCK_REQUIRED",
+        "The iOS device is locked.",
+        "Ask the user to unlock the iPhone manually on the device (or call mobile_wake for an unsecured screen); never enter passcodes in chat or automation."
+      );
+    }
+    checkCancelled(signal);
+    return context;
+  }
+  requiresVisualGuard(action, previous) {
+    if (action.kind === "tap" || action.kind === "double_tap" || action.kind === "long_press") {
+      if ("elementRef" in action.target) return false;
+      const point = action.target;
+      const candidates = previous.nodes.filter((item) => item.element.clickable && containsPoint(item.element.bounds, point));
+      return candidates.length === 0;
+    }
+    if (action.kind === "swipe") {
+      if (action.elementRef) {
+        const index = previous.screen.observation.elements.findIndex((element) => element.ref === action.elementRef);
+        const surface2 = previous.nodes[index];
+        return Boolean(surface2 && !surface2.name);
+      }
+      const candidates = previous.nodes.filter(
+        (node2) => node2.element.scrollable && containsPoint(node2.element.bounds, action.from)
+      );
+      if (candidates.length > 1) return false;
+      const surface = candidates[0];
+      return !surface || !surface.name;
+    }
+    return false;
+  }
+  async capture(target, signal, includeScreenshot) {
+    const startedAt = new Date(this.now()).toISOString();
+    const start = performance.now();
+    const beforeCtx = await this.readVerifiedUnlockedContext(target, signal);
+    let hierarchyDurationMs = 0;
+    let screenshotDurationMs = null;
+    const hierarchyPromise = (async () => {
+      const hStart = performance.now();
+      const rawRoot = await this.bridge.readHierarchy(target.udid, signal);
+      const parsed = parseCoreDeviceHierarchy(rawRoot, beforeCtx.display.scale, beforeCtx.app.bundleId, beforeCtx.display);
+      hierarchyDurationMs = Math.round(performance.now() - hStart);
+      return parsed;
+    })();
+    const screenshotPromise = includeScreenshot ? (async () => {
+      const sStart = performance.now();
+      const captured = await this.bridge.captureScreenshot(target.udid, target.deviceName, signal);
+      const decoded = decodePng(captured.png);
+      if (decoded.width !== beforeCtx.display.width || decoded.height !== beforeCtx.display.height) {
+        throw new MobileUseError(
+          "STALE_OBSERVATION",
+          "Captured screenshot dimensions do not match the CoreDevice display geometry.",
+          "Observe again after rotation or display transitions settle.",
+          true
+        );
+      }
+      screenshotDurationMs = Math.round(performance.now() - sStart);
+      return captured.png;
+    })() : Promise.resolve(null);
+    const [hierarchyResult, screenshotResult] = await Promise.allSettled([hierarchyPromise, screenshotPromise]);
+    if (hierarchyResult.status === "rejected") throw hierarchyResult.reason;
+    if (screenshotResult.status === "rejected") throw screenshotResult.reason;
+    const hierarchy = hierarchyResult.value;
+    const image = screenshotResult.value;
+    const afterCtx = await this.readVerifiedUnlockedContext(target, signal);
+    if (beforeCtx.app.bundleId !== afterCtx.app.bundleId || beforeCtx.app.pid !== afterCtx.app.pid || JSON.stringify(beforeCtx.display) !== JSON.stringify(afterCtx.display)) {
+      throw new MobileUseError(
+        "STALE_OBSERVATION",
+        "The foreground iOS app or display geometry changed during observation.",
+        "Observe again once the screen stabilizes.",
+        true
+      );
+    }
+    const createdAt = this.now();
+    const warnings = [
+      "CoreDevice DDI active-app hierarchy and CoreMediaIO capture are non-atomic.",
+      "Coordinates and element bounds are screenshot pixels, converted to normalized hardware digitizer coordinates at dispatch.",
+      "iOS clickable/scrollable eligibility is inferred from native AX/XCUI roles and revalidated before dispatch.",
+      ...hierarchy.protectedContentOmitted ? ["Secure editor subtrees omitted from the hierarchy; screenshots are not redacted."] : [],
+      ...!includeScreenshot ? ["Screenshot capture skipped; coordinate gestures are not permitted."] : []
+    ];
+    return {
+      screen: {
+        image,
+        observation: {
+          platform: "ios",
+          observationId: randomUUID5(),
+          targetToken: target.token,
+          capturedAt: new Date(createdAt).toISOString(),
+          captureTiming: {
+            startedAt,
+            durationMs: Math.round(performance.now() - start),
+            screenshotDurationMs,
+            hierarchyDurationMs
+          },
+          nonAtomic: true,
+          display: beforeCtx.display,
+          displayState: { status: "ok", error: null },
+          screenshot: { status: includeScreenshot ? "ok" : "skipped", error: null },
+          hierarchy: { status: "ok", error: null },
+          hierarchyScope: "active-window",
+          windows: [],
+          elements: hierarchy.nodes.map((node2, index) => ({ ...node2.element, ref: `e${index + 1}` })),
+          warnings
+        }
+      },
+      nodes: hierarchy.nodes,
+      secureFieldFocused: hierarchy.secureFieldFocused,
+      app: beforeCtx.app,
+      display: beforeCtx.display,
+      createdAt
+    };
+  }
+  observe(token, request, includeScreenshot = true) {
+    return this.serializeTarget(
+      token,
+      async (target) => {
+        target.snapshot = void 0;
+        const snapshot = await this.capture(target, this.signal(target, request), includeScreenshot);
+        target.snapshot = snapshot;
+        return snapshot.screen;
+      },
+      request
+    );
+  }
+  verifyNode(previous, live, before) {
+    const matches = before ? live.nodes.filter((node3) => nodeSignature(node3) === nodeSignature(before)) : [];
+    const node2 = matches.length === 1 ? matches[0] : void 0;
+    if (!before || !node2 || node2.element.enabled !== true) {
+      throw new MobileUseError(
+        "ELEMENT_CHANGED",
+        "The target iOS control is missing, ambiguous, disabled, or changed before input.",
+        "Observe again and select one unchanged enabled control."
+      );
+    }
+    return node2;
+  }
+  visualGuard(previous, live, bounds) {
+    const region = interactionRegion(previous.display, bounds);
+    const before = previous.screen.image;
+    const after = live.screen.image;
+    if (!before || !after) {
+      throw new MobileUseError(
+        "CAPTURE_UNAVAILABLE",
+        "Visual fallback requires usable screenshots from both observation and live revalidation.",
+        "Observe again with includeScreenshot=true or use an actionable elementRef."
+      );
+    }
+    const difference = compareScreens(before, after, region);
+    const metadata = (snapshot) => JSON.stringify(snapshot.nodes.filter((node2) => intersects(node2.element.bounds, region)).map(nodeSignature).sort());
+    if (difference.regionChangedPixels || metadata(previous) !== metadata(live)) {
+      throw new MobileUseError(
+        "STALE_OBSERVATION",
+        "The visual target or its surrounding metadata changed before input.",
+        "Observe again. No input was sent.",
+        false,
+        false,
+        {
+          ...difference,
+          protectedRegion: region,
+          previousCapture: previous.screen.observation.captureTiming,
+          currentCapture: live.screen.observation.captureTiming
+        }
+      );
+    }
+  }
+  requirePixelPoint(point, snapshot) {
+    if (!Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y) || !containsPoint({ x: 0, y: 0, width: snapshot.display.width, height: snapshot.display.height }, point)) {
+      throw new MobileUseError(
+        "INVALID_INPUT",
+        "Requested coordinates are outside the verified iOS display bounds.",
+        "Provide integer pixel coordinates within observation.display."
+      );
+    }
+  }
+  verifyFocusedEditor(previous, live) {
+    if (previous.secureFieldFocused || live.secureFieldFocused) {
+      throw new MobileUseError(
+        "TEXT_INPUT_UNSUPPORTED",
+        "Cannot type or press ENTER while a secure password field is focused.",
+        "Authenticate manually on the iPhone; never enter or submit credentials through automation."
+      );
+    }
+    const liveFocused = live.nodes.filter((node2) => node2.element.editable && node2.element.focused === true);
+    const prevFocused = previous.nodes.filter((node2) => node2.element.editable && node2.element.focused === true);
+    const current = liveFocused.length === 1 ? liveFocused[0] : void 0;
+    const before = prevFocused.length === 1 ? prevFocused[0] : void 0;
+    if (!current || !before || nodeSignature(current) !== nodeSignature(before)) {
+      throw new MobileUseError(
+        "ELEMENT_CHANGED",
+        "A unique unchanged focused non-password native iOS text field is required.",
+        "Tap an approved non-sensitive text field, observe again, and verify focused=true before typing."
+      );
+    }
+    return this.verifyNode(previous, live, before);
+  }
+  async assertContextUnchanged(target, snapshot, signal) {
+    const ctx = await this.readVerifiedUnlockedContext(target, signal);
+    if (ctx.app.bundleId !== snapshot.app.bundleId || ctx.app.pid !== snapshot.app.pid || JSON.stringify(ctx.display) !== JSON.stringify(snapshot.display)) {
+      throw new MobileUseError(
+        "STALE_OBSERVATION",
+        "The foreground iOS app or display geometry changed before input dispatch.",
+        "Observe again before dispatching input."
+      );
+    }
+  }
+  normalizePoint(point, display) {
+    return {
+      normX: Math.min(1, Math.max(0, point.x / display.width)),
+      normY: Math.min(1, Math.max(0, point.y / display.height))
+    };
+  }
+  async dispatch(target, action, previous, live, signal) {
+    const refNode = (ref) => {
+      const index = previous.screen.observation.elements.findIndex((element) => element.ref === ref);
+      return previous.nodes[index];
+    };
+    const requireScreenshotForCoords = () => {
+      if (!previous.screen.image) {
+        throw new MobileUseError(
+          "CAPTURE_UNAVAILABLE",
+          "Screenshot capture was skipped for this observation; coordinate gestures are not permitted.",
+          "Observe with includeScreenshot=true or target an enabled clickable elementRef."
+        );
+      }
+    };
+    const verifyStartOverlap = (point, swipe = false) => {
+      const sigs = (snapshot) => JSON.stringify(
+        snapshot.nodes.filter((node2) => (node2.element.clickable || swipe && node2.element.scrollable) && containsPoint(node2.element.bounds, point)).map(nodeSignature).sort()
+      );
+      if (sigs(previous) !== sigs(live)) {
+        throw new MobileUseError(
+          "ELEMENT_CHANGED",
+          "Controls or scrollable surfaces overlapping the gesture start point changed before input.",
+          "Observe again and verify the intended uncovered target."
+        );
+      }
+    };
+    const inputMeta = {
+      iosVersion: target.iosVersion,
+      ...target.deviceName ? { deviceName: target.deviceName } : {}
+    };
+    if (action.kind === "tap" || action.kind === "double_tap" || action.kind === "long_press") {
+      let point;
+      if ("elementRef" in action.target) {
+        const node2 = this.verifyNode(previous, live, refNode(action.target.elementRef));
+        if (node2.element.clickable !== true) {
+          throw new MobileUseError(
+            "ELEMENT_CHANGED",
+            "The referenced iOS element is not an actionable tap target.",
+            "Select an enabled clickable elementRef or provide explicit visual fallback bounds."
+          );
+        }
+        point = {
+          x: Math.floor(node2.element.bounds.x + node2.element.bounds.width / 2),
+          y: Math.floor(node2.element.bounds.y + node2.element.bounds.height / 2)
+        };
+      } else {
+        requireScreenshotForCoords();
+        point = action.target;
+        this.requirePixelPoint(point, previous);
+        const candidates = previous.nodes.filter((item) => item.element.clickable && containsPoint(item.element.bounds, point));
+        if (candidates.length > 1) {
+          throw new MobileUseError(
+            "ELEMENT_CHANGED",
+            "Multiple clickable iOS controls overlap the requested coordinate.",
+            "Select an explicit elementRef instead of an ambiguous coordinate."
+          );
+        }
+        if (candidates[0]) {
+          this.verifyNode(previous, live, candidates[0]);
+        } else {
+          const bounds = action.target.bounds;
+          if (!bounds || !containsPoint(bounds, point)) {
+            throw new MobileUseError(
+              "INVALID_INPUT",
+              "Coordinate input without a unique clickable metadata control requires complete target.bounds containing the point.",
+              "Provide target.bounds covering the visible control or use an actionable elementRef."
+            );
+          }
+          this.visualGuard(previous, live, bounds);
+        }
+      }
+      this.requirePixelPoint(point, live);
+      verifyStartOverlap(point);
+      await this.assertContextUnchanged(target, live, signal);
+      const { normX, normY } = this.normalizePoint(point, live.display);
+      if (action.kind === "double_tap") {
+        return this.bridge.doubleTap(target.udid, normX, normY, action.delayMs, signal, inputMeta);
+      }
+      if (action.kind === "long_press") {
+        await this.bridge.longPress(target.udid, normX, normY, signal, inputMeta);
+        return void 0;
+      }
+      await this.bridge.tap(target.udid, normX, normY, signal, inputMeta);
+      return void 0;
+    }
+    if (action.kind === "swipe") {
+      requireScreenshotForCoords();
+      this.requirePixelPoint(action.from, previous);
+      this.requirePixelPoint(action.to, previous);
+      const candidates = action.elementRef ? [refNode(action.elementRef)] : previous.nodes.filter((node2) => node2.element.scrollable && containsPoint(node2.element.bounds, action.from));
+      if (candidates.length > 1) {
+        throw new MobileUseError(
+          "ELEMENT_CHANGED",
+          "Multiple scrollable iOS surfaces contain the swipe start point.",
+          "Specify the intended scrollable elementRef."
+        );
+      }
+      const surface = candidates[0];
+      if (surface || action.elementRef) {
+        const node2 = this.verifyNode(previous, live, surface);
+        if (!node2.element.scrollable || !containsPoint(node2.element.bounds, action.from) || !containsPoint(node2.element.bounds, action.to)) {
+          throw new MobileUseError(
+            "ELEMENT_CHANGED",
+            "The swipe endpoints must remain inside an unchanged enabled scrollable surface.",
+            "Choose in-bounds swipe endpoints inside the observed scrollable container."
+          );
+        }
+        verifyStartOverlap(action.from, true);
+        if (!node2.name) {
+          this.visualGuard(previous, live, node2.element.bounds);
+        }
+      } else {
+        if (!action.bounds || !containsPoint(action.bounds, action.from) || !containsPoint(action.bounds, action.to)) {
+          throw new MobileUseError(
+            "INVALID_INPUT",
+            "Swiping without a unique scrollable metadata surface requires explicit bounds containing both endpoints.",
+            "Provide complete swipe surface bounds or an enabled scrollable elementRef."
+          );
+        }
+        this.visualGuard(previous, live, action.bounds);
+      }
+      await this.assertContextUnchanged(target, live, signal);
+      const fromNorm = this.normalizePoint(action.from, live.display);
+      const toNorm = this.normalizePoint(action.to, live.display);
+      await this.bridge.swipe(
+        target.udid,
+        fromNorm.normX,
+        fromNorm.normY,
+        toNorm.normX,
+        toNorm.normY,
+        action.durationMs,
+        signal,
+        inputMeta
+      );
+      return void 0;
+    }
+    if (action.kind === "type_text") {
+      this.verifyFocusedEditor(previous, live);
+      await this.assertContextUnchanged(target, live, signal);
+      await this.bridge.typeText(target.udid, action.text, signal, inputMeta);
+      return void 0;
+    }
+    if (action.kind === "key") {
+      if (action.key === "HOME") {
+        await this.assertContextUnchanged(target, live, signal);
+        await this.bridge.home(target.udid, signal, inputMeta);
+        return void 0;
+      }
+      if (action.key === "ENTER") {
+        this.verifyFocusedEditor(previous, live);
+        await this.assertContextUnchanged(target, live, signal);
+        await this.bridge.enter(target.udid, signal, inputMeta);
+        return void 0;
+      }
+      throw new MobileUseError(
+        "UNSUPPORTED_OPERATION",
+        `Key ${action.key} is not supported on iOS targets.`,
+        "iOS supports HOME and ENTER only; never simulate BACK with a guessed swipe."
+      );
+    }
+    throw new MobileUseError(
+      "UNSUPPORTED_OPERATION",
+      `Action ${action.kind} is not supported through mobile_tap/swipe/input/press_key on iOS.`,
+      "Use mobile_app_management for app lifecycle operations."
+    );
+  }
+  act(token, observationId, input2, request) {
+    return this.serializeTarget(
+      token,
+      async (target) => {
+        const parsed = actionSchema.safeParse(input2);
+        if (!parsed.success) {
+          throw new MobileUseError(
+            "INVALID_INPUT",
+            "The action does not match the supported bounded action schema.",
+            "Provide valid action arguments matching the mobile_* tool schema."
+          );
+        }
+        const action = parsed.data;
+        const previous = target.snapshot;
+        target.snapshot = void 0;
+        const age = previous ? this.now() - previous.createdAt : -1;
+        if (!previous || previous.screen.observation.observationId !== observationId || previous.screen.observation.targetToken !== token || age < 0 || age > OBSERVATION_MAX_AGE_MS) {
+          throw new MobileUseError(
+            "STALE_OBSERVATION",
+            "The observation is missing, expired, or already consumed.",
+            "Call mobile_observe again; each observation authorizes at most one action attempt."
+          );
+        }
+        if (action.kind === "key" && action.key !== "HOME" && action.key !== "ENTER" || action.kind === "launch_app") {
+          throw new MobileUseError(
+            "UNSUPPORTED_OPERATION",
+            "Unsupported action on iOS target.",
+            "iOS supports tap, double_tap, long_press, swipe, type_text, HOME, and ENTER."
+          );
+        }
+        if (action.kind === "type_text" && /[\u0000-\u001f\u007f-\u009f]/.test(action.text)) {
+          throw new MobileUseError(
+            "TEXT_INPUT_UNSUPPORTED",
+            "iOS text input cannot contain control characters or line breaks.",
+            "Use plain printable text; use mobile_press_key with ENTER only when explicitly authorized."
+          );
+        }
+        const signal = this.signal(target, request);
+        const includeScreenshot = previous.screen.observation.screenshot.status !== "skipped";
+        let live;
+        if (action.kind === "key" && action.key === "HOME") {
+          live = previous;
+        } else {
+          const needLiveScreenshot = includeScreenshot && this.requiresVisualGuard(action, previous);
+          live = await this.capture(target, signal, needLiveScreenshot);
+          if (JSON.stringify(previous.display) !== JSON.stringify(live.display) || previous.app.bundleId !== live.app.bundleId || previous.app.pid !== live.app.pid) {
+            throw new MobileUseError(
+              "STALE_OBSERVATION",
+              "The foreground iOS app or display geometry changed since the observation was captured.",
+              "Observe again before dispatching input."
+            );
+          }
+        }
+        let gestureTiming;
+        try {
+          const actualGapMs = await this.dispatch(target, action, previous, live, signal);
+          if (action.kind === "double_tap" && actualGapMs !== void 0) {
+            gestureTiming = { requestedDelayMs: action.delayMs, actualGapMs };
+          }
+        } catch (error62) {
+          const failure2 = publicError(error62);
+          if (invalidatingCodes2.has(failure2.code)) this.retireTarget(target.token, "lost");
+          if (!failure2.actionMayHaveRun) throw failure2;
+          return {
+            dispatchStatus: "outcome-unknown",
+            verificationStatus: "unverified",
+            after: null,
+            error: { ...failure2.toJSON(), retryable: false, actionMayHaveRun: true }
+          };
+        }
+        try {
+          const after = await this.capture(target, signal, includeScreenshot);
+          target.snapshot = after;
+          return {
+            dispatchStatus: "dispatched",
+            verificationStatus: "requires-observation-review",
+            after: after.screen,
+            error: null,
+            ...gestureTiming ? { gestureTiming } : {}
+          };
+        } catch (error62) {
+          const failure2 = publicError(error62);
+          if (invalidatingCodes2.has(failure2.code)) this.retireTarget(target.token, "lost");
+          return {
+            dispatchStatus: "dispatched",
+            verificationStatus: "unverified",
+            after: null,
+            error: { ...failure2.toJSON(), retryable: false, actionMayHaveRun: true },
+            ...gestureTiming ? { gestureTiming } : {}
+          };
+        }
+      },
+      request
+    );
+  }
+  wake(token, request) {
+    return this.serializeTarget(
+      token,
+      async (target) => {
+        target.snapshot = void 0;
+        const signal = this.signal(target, request);
+        await this.ensure(target, signal);
+        const before = await this.bridge.readContext(target.udid, target.deviceName, signal);
+        if (!before.locked) {
+          await this.ensure(target, signal);
+          return { status: "awake-and-unlocked", keyguardDismissed: false };
+        }
+        await this.bridge.wake(
+          target.udid,
+          true,
+          signal,
+          { iosVersion: target.iosVersion, ...target.deviceName ? { deviceName: target.deviceName } : {} }
+        );
+        try {
+          const after = await this.bridge.readContext(target.udid, target.deviceName, signal);
+          await this.ensure(target, signal);
+          if (after.locked) {
+            throw new MobileUseError(
+              "MANUAL_UNLOCK_REQUIRED",
+              "The iPhone requires passcode or biometric authentication.",
+              "Ask the user to unlock the device manually; never enter credentials via automation.",
+              false,
+              true
+            );
+          }
+          return { status: "awake-and-unlocked", keyguardDismissed: true };
+        } catch (error62) {
+          const failure2 = publicError(error62);
+          throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+        }
+      },
+      request
+    );
+  }
+  listApps(token, request) {
+    return this.serializeTarget(
+      token,
+      async (target) => {
+        const signal = this.signal(target, request);
+        await this.ensure(target, signal);
+        const bundleIds = await this.bridge.listApps(target.udid, signal);
+        await this.ensure(target, signal);
+        return parseIosInstalledApps(JSON.stringify(bundleIds));
+      },
+      request
+    );
+  }
+  getForegroundApp(token, request) {
+    return this.serializeTarget(
+      token,
+      async (target) => {
+        const signal = this.signal(target, request);
+        await this.ensure(target, signal);
+        const ctx = await this.bridge.readContext(target.udid, target.deviceName, signal);
+        await this.ensure(target, signal);
+        return { platform: "ios", packageName: ctx.app.bundleId, pid: ctx.app.pid };
+      },
+      request
+    );
+  }
+  launchApp(token, packageName, request) {
+    return this.serializeTarget(
+      token,
+      async (target) => {
+        if (!iosBundleIdSchema.safeParse(packageName).success) {
+          throw new MobileUseError(
+            "INVALID_INPUT",
+            "Invalid iOS Bundle ID.",
+            "Provide an exact iOS Bundle ID (for example com.example.app)."
+          );
+        }
+        target.snapshot = void 0;
+        const signal = this.signal(target, request);
+        await this.readVerifiedUnlockedContext(target, signal);
+        await this.bridge.launchApp(target.udid, packageName, signal);
+        try {
+          const ctx = await this.bridge.readContext(target.udid, target.deviceName, signal);
+          await this.ensure(target, signal);
+          if (ctx.app.bundleId !== packageName) {
+            throw new MobileUseError(
+              "APP_LAUNCH_FAILED",
+              "The requested iOS app was not confirmed in the foreground.",
+              "Check the iPhone screen before attempting another launch.",
+              false,
+              true
+            );
+          }
+          return { platform: "ios", status: "launched", packageName };
+        } catch (error62) {
+          const failure2 = publicError(error62);
+          throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+        }
+      },
+      request
+    );
+  }
+  terminateApp(token, packageName, request) {
+    return this.serializeTarget(
+      token,
+      async (target) => {
+        if (!iosBundleIdSchema.safeParse(packageName).success) {
+          throw new MobileUseError(
+            "INVALID_INPUT",
+            "Invalid iOS Bundle ID.",
+            "Provide an exact iOS Bundle ID (for example com.example.app)."
+          );
+        }
+        if (packageName.toLowerCase() === "com.apple.springboard") {
+          throw new MobileUseError(
+            "APP_TERMINATE_FAILED",
+            "Cannot terminate the iOS system shell (com.apple.springboard).",
+            "Choose a user or business application Bundle ID."
+          );
+        }
+        target.snapshot = void 0;
+        const signal = this.signal(target, request);
+        await this.ensure(target, signal);
+        const before = await this.bridge.readContext(target.udid, target.deviceName, signal);
+        if (before.app.bundleId !== packageName) {
+          await this.ensure(target, signal);
+          return { platform: "ios", status: "terminated", packageName };
+        }
+        await this.bridge.terminateApp(target.udid, before.app.pid, signal);
+        try {
+          const after = await this.bridge.readContext(target.udid, target.deviceName, signal);
+          await this.ensure(target, signal);
+          if (after.app.bundleId === packageName) {
+            throw new MobileUseError(
+              "APP_TERMINATE_FAILED",
+              "The iOS app remained in the foreground after termination.",
+              "Inspect the device manually before retrying.",
+              false,
+              true
+            );
+          }
+          return { platform: "ios", status: "terminated", packageName };
+        } catch (error62) {
+          const failure2 = publicError(error62);
+          throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+        }
+      },
+      request
+    );
+  }
+  installApp(token, filePath, request) {
+    return this.serializeTarget(
+      token,
+      async (target) => {
+        target.snapshot = void 0;
+        const signal = this.signal(target, request);
+        const resolved = await localIpaFile(filePath, signal);
+        await this.ensure(target, signal);
+        await this.bridge.installApp(target.udid, resolved, signal);
+        try {
+          await this.ensure(target, signal);
+          return { platform: "ios", status: "installed", packageName: null };
+        } catch (error62) {
+          const failure2 = publicError(error62);
+          throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+        }
+      },
+      request
+    );
+  }
+  uninstallApp(token, packageName, request) {
+    return this.serializeTarget(
+      token,
+      async (target) => {
+        if (!iosBundleIdSchema.safeParse(packageName).success) {
+          throw new MobileUseError(
+            "INVALID_INPUT",
+            "Invalid iOS Bundle ID.",
+            "Provide an exact user-installed iOS Bundle ID."
+          );
+        }
+        if (packageName.toLowerCase() === "com.apple.springboard") {
+          throw new MobileUseError(
+            "APP_UNINSTALL_FAILED",
+            "Cannot uninstall the iOS system shell (com.apple.springboard).",
+            "Choose a user-installed application Bundle ID."
+          );
+        }
+        target.snapshot = void 0;
+        const signal = this.signal(target, request);
+        await this.ensure(target, signal);
+        await this.bridge.uninstallApp(target.udid, packageName, signal);
+        try {
+          await this.ensure(target, signal);
+          return { platform: "ios", status: "uninstalled", packageName };
+        } catch (error62) {
+          const failure2 = publicError(error62);
+          throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
+        }
+      },
+      request
+    );
+  }
+  toScreenRecording(rec) {
+    const status = rec.state === "completed-unsaved" || rec.state === "stopped-failed" ? "completed" : rec.state;
+    return {
+      recordingId: rec.recordingId,
+      status,
+      startedAt: rec.startedAt,
+      timeLimitSeconds: rec.timeLimitSeconds,
+      filePath: rec.outputPath,
+      ...rec.savedBytes !== null ? { sizeBytes: rec.savedBytes } : {}
+    };
+  }
+  toRecordingStatus(rec) {
+    if (!rec || rec.state === "stopped-failed") {
+      return { status: "idle" };
+    }
+    return this.toScreenRecording(rec);
+  }
+  screenRecording(token, input2, request) {
+    const parsed = recordingActionSchema.safeParse(input2);
+    if (!parsed.success) {
+      return Promise.reject(
+        this.tagError(
+          new MobileUseError(
+            "INVALID_INPUT",
+            "The screen recording action is invalid.",
+            "Use capabilities to inspect native limits, start with a local .mp4 path and optional positive integer timeLimitSeconds, status, or stop with the recording ID."
+          )
+        )
+      );
+    }
+    const action = parsed.data;
+    return this.serializeTarget(
+      token,
+      async (target) => {
+        const signal = this.signal(target, request);
+        if (action.kind === "capabilities") {
+          await this.ensure(target, signal);
+          await this.bridge.recordingCapabilities(target.udid, target.deviceName, signal);
+          const caps = {
+            status: "available",
+            source: "device-help",
+            unlimitedSupported: true,
+            maxTimeLimitSeconds: MAX_RECORDING_TIME_SECONDS,
+            nativeDefaultTimeLimitSeconds: MAX_RECORDING_TIME_SECONDS
+          };
+          return caps;
+        }
+        if (action.kind === "start") {
+          target.snapshot = void 0;
+          if (target.recording && target.recording.state !== "saved" && target.recording.state !== "stopped-failed") {
+            throw new MobileUseError(
+              "RECORDING_ACTIVE",
+              "This iOS selection already has an active or unsaved screen recording.",
+              "Stop and save the active recording before starting another."
+            );
+          }
+          const destination = await recordingDestination(action.filePath, signal, this.options.recordingPathOptions);
+          await this.readVerifiedUnlockedContext(target, signal);
+          await this.bridge.recordingCapabilities(target.udid, target.deviceName, signal);
+          const stateDir = await this.bridge.stateDirectory(signal);
+          const recordingId = randomUUID5();
+          const stagingPath = path7.join(stateDir, `recording-${recordingId}.mp4`);
+          const startedAt = new Date(this.now()).toISOString();
+          const started = await this.bridge.recordingStart(
+            {
+              udid: target.udid,
+              recordingId,
+              stagingPath,
+              deviceName: target.deviceName,
+              ...action.timeLimitSeconds !== void 0 ? { timeLimitSeconds: action.timeLimitSeconds } : {}
+            },
+            signal
+          );
+          const rec2 = {
+            recordingId,
+            startedAt,
+            outputPath: destination,
+            stagingPath,
+            timeLimitSeconds: action.timeLimitSeconds ?? null,
+            state: started.state,
+            savedBytes: null,
+            stagingCleaned: false,
+            ...started.error ? { errorMessage: started.error } : {}
+          };
+          target.recording = rec2;
+          return this.toScreenRecording(rec2);
+        }
+        if (action.kind === "status") {
+          const rec2 = target.recording;
+          if (!rec2) {
+            return { status: "idle" };
+          }
+          if (rec2.state === "saved") {
+            return this.toScreenRecording(rec2);
+          }
+          if (rec2.state === "stopped-failed") {
+            throw new MobileUseError(
+              "RECORDING_STOP_FAILED",
+              rec2.errorMessage ?? "The CoreDevice screen recorder failed before finalizing the MP4.",
+              "Inspect free disk space and USB connection before starting a new recording.",
+              false,
+              true
+            );
+          }
+          const live = await this.bridge.recordingStatus(rec2.recordingId, signal);
+          rec2.state = live.state;
+          if (live.error) rec2.errorMessage = live.error;
+          if (rec2.state === "stopped-failed") {
+            throw new MobileUseError(
+              "RECORDING_STOP_FAILED",
+              rec2.errorMessage ?? "The CoreDevice screen recorder failed before finalizing the MP4.",
+              "Inspect free disk space and USB connection before starting a new recording.",
+              false,
+              true
+            );
+          }
+          return this.toRecordingStatus(rec2);
+        }
+        target.snapshot = void 0;
+        const rec = target.recording;
+        if (!rec || rec.recordingId !== action.recordingId) {
+          throw new MobileUseError(
+            "RECORDING_NOT_FOUND",
+            "That recording ID does not belong to this iOS selection.",
+            "Use the recordingId returned by start on the same targetToken."
+          );
+        }
+        if (rec.state === "saved") {
+          if (!rec.stagingCleaned) {
+            try {
+              await rm4(rec.stagingPath, { force: true });
+              rec.stagingCleaned = true;
+            } catch {
+              throw new MobileUseError(
+                "RECORDING_CLEANUP_FAILED",
+                "The MP4 was already saved, but temporary staging files could not be removed.",
+                "The saved path is available in status.",
+                false,
+                true
+              );
+            }
+          }
+          return this.toRecordingStatus(rec);
+        }
+        if (rec.state === "starting" || rec.state === "recording") {
+          const stopped = await this.bridge.recordingStop(rec.recordingId, signal);
+          rec.state = stopped.state;
+          if (stopped.error) rec.errorMessage = stopped.error;
+        }
+        if (rec.state === "stopped-failed") {
+          throw new MobileUseError(
+            "RECORDING_STOP_FAILED",
+            rec.errorMessage ?? "The CoreDevice screen recorder failed before finalizing the MP4.",
+            "Inspect free disk space and USB connection before starting a new recording.",
+            false,
+            true
+          );
+        }
+        const validatedBytes = await validateCoreDeviceRecordingFile(rec.stagingPath, signal);
+        try {
+          const handle = await open3(rec.outputPath, "wx");
+          try {
+            await pipeline2(createReadStream2(rec.stagingPath), handle.createWriteStream());
+          } finally {
+            await handle.close().catch(() => void 0);
+          }
+        } catch {
+          throw new MobileUseError(
+            "RECORDING_EXPORT_FAILED",
+            "The MP4 could not be saved to the approved destination.",
+            "Check free space and permissions. Existing files are never overwritten; the completed staging recording is retained.",
+            false,
+            true
+          );
+        }
+        rec.state = "saved";
+        rec.savedBytes = validatedBytes;
+        try {
+          await rm4(rec.stagingPath, { force: true });
+          rec.stagingCleaned = true;
+        } catch {
+          throw new MobileUseError(
+            "RECORDING_CLEANUP_FAILED",
+            "The MP4 was saved, but temporary recording staging files could not be removed.",
+            "The saved path is available in status.",
+            false,
+            true
+          );
+        }
+        return this.toScreenRecording(rec);
+      },
+      request
+    );
+  }
+  startAdbServer(signal) {
+    return this.serializeHost(async () => {
+      throw new MobileUseError(
+        "UNSUPPORTED_OPERATION",
+        "ADB server management is supported only for Android targets.",
+        "Use mobile_doctor and mobile_list_devices for iOS targets."
+      );
+    }, signal);
+  }
+  prepareGestures(token, signal) {
+    return this.serializeTarget(
+      token,
+      async () => {
+        throw new MobileUseError(
+          "UNSUPPORTED_OPERATION",
+          "Android gesture helper preparation is not needed or supported on iOS.",
+          "Call mobile_tap directly with action.kind='double_tap' on iOS targets."
+        );
+      },
+      signal
+    );
+  }
+  prepareTextInput(token, signal) {
+    return this.serializeTarget(
+      token,
+      async () => {
+        throw new MobileUseError(
+          "UNSUPPORTED_OPERATION",
+          "Android text helper preparation is not needed or supported on iOS.",
+          "Call mobile_input_text directly with action.kind='type_text' on iOS targets."
+        );
+      },
+      signal
+    );
+  }
+  stop() {
+    this.stopped = true;
+    this.lifetime.abort();
+    for (const session of this.targets.values()) {
+      session.controller.abort();
+      session.snapshot = void 0;
+      this.cleanupSessionRecordingBestEffort(session);
+    }
+    this.closing ??= (async () => {
+      await this.hostQueue;
+      await Promise.all([...this.targets.values()].map((session) => session.queue));
+      this.targets.clear();
+      await this.bridge.close();
+    })();
+    return this.closing;
+  }
+};
+
+// src/ios/device-session.ts
+import { randomUUID as randomUUID7 } from "node:crypto";
+
 // src/ios/runtime.ts
-import { randomUUID as randomUUID4 } from "node:crypto";
-import { mkdir, open as open4, readFile, stat as stat2, unlink } from "node:fs/promises";
+import { randomUUID as randomUUID6 } from "node:crypto";
+import { mkdir as mkdir2, open as open5, readFile, stat as stat2, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { createServer as createServer3 } from "node:net";
 import { isAbsolute, join } from "node:path";
@@ -54738,8 +58086,8 @@ function parseUsbDevices(value) {
   return devices;
 }
 var AppleUsbBackend = class {
-  constructor(open5 = openMux) {
-    this.open = open5;
+  constructor(open6 = openMux) {
+    this.open = open6;
   }
   open;
   async list(signal) {
@@ -54993,11 +58341,11 @@ var NativeUsbBridge = class _NativeUsbBridge {
 };
 
 // src/ios/runtime-process.ts
-import { execFile as execFile2, spawn as spawn2 } from "node:child_process";
+import { execFile as execFile2, spawn as spawn3 } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { once } from "node:events";
 import { promisify } from "node:util";
-import { open as open3, writeFile as writeFile2 } from "node:fs/promises";
+import { open as open4, writeFile as writeFile3 } from "node:fs/promises";
 var runtimeLogTailBytes = 64 * 1024;
 function runtimeFailure(code, uncertain = false) {
   return new MobileUseError(
@@ -55060,7 +58408,7 @@ function classifyRuntimeFailureLog(logText, stage, uncertain = false) {
 async function readLogTail(logPath) {
   if (!logPath) return "";
   try {
-    const handle = await open3(logPath, "r");
+    const handle = await open4(logPath, "r");
     try {
       const { size } = await handle.stat();
       if (size <= 0) return "";
@@ -55087,7 +58435,7 @@ async function commandLog(logPath, value, mutating) {
   const record2 = isRecord(value) ? value : {};
   const output2 = [record2.stdout, record2.stderr, record2.message].filter((entry) => typeof entry === "string").join("\n");
   try {
-    await writeFile2(logPath, output2, { flag: "wx", mode: 384 });
+    await writeFile3(logPath, output2, { flag: "wx", mode: 384 });
   } catch {
     throw runtimeFailure("IOS_RUNTIME_FAILED", mutating);
   }
@@ -55127,7 +58475,7 @@ var runtimeCommands = {
     } catch {
       throw runtimeFailure("IOS_RUNTIME_FAILED");
     }
-    const child = spawn2(file2, args, {
+    const child = spawn3(file2, args, {
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
       env: childEnvironment(environment)
@@ -55478,7 +58826,7 @@ var ManagedIosRuntime = class {
         3e4,
         signal,
         false,
-        join(logs, `apps-list-${token}-${randomUUID4()}.log`),
+        join(logs, `apps-list-${token}-${randomUUID6()}.log`),
         this.nativeEnvironment()
       );
     } catch (error62) {
@@ -55502,7 +58850,7 @@ var ManagedIosRuntime = class {
     await this.verify(token, signal);
     const binding = this.binding();
     const logs = join(this.config.stateDirectory, "logs");
-    const logPath = join(logs, `app-install-${token}-${randomUUID4()}.log`);
+    const logPath = join(logs, `app-install-${token}-${randomUUID6()}.log`);
     try {
       await this.commands.run(
         this.config.executable,
@@ -55558,7 +58906,7 @@ var ManagedIosRuntime = class {
         6e4,
         signal,
         true,
-        join(logs, `app-uninstall-${token}-${randomUUID4()}.log`),
+        join(logs, `app-uninstall-${token}-${randomUUID6()}.log`),
         this.nativeEnvironment()
       );
     } catch (error62) {
@@ -55695,7 +59043,7 @@ var ManagedIosRuntime = class {
     this.installed = false;
     this.mutated = false;
     this.wdaPortClosed = null;
-    this.token = randomUUID4();
+    this.token = randomUUID6();
     this.udid = void 0;
     try {
       await this.prerequisites(signal);
@@ -55737,9 +59085,9 @@ var ManagedIosRuntime = class {
           "Verify the device UDID and use iOS 17.4.1+ or an externally managed WDA endpoint."
         );
       }
-      await mkdir(join(this.config.stateDirectory, "locks"), { recursive: true, mode: 448 });
+      await mkdir2(join(this.config.stateDirectory, "locks"), { recursive: true, mode: 448 });
       const lockPath = join(this.config.stateDirectory, "locks", `${this.udid}.lock`);
-      const lock = await open4(lockPath, "wx", 384).catch(() => {
+      const lock = await open5(lockPath, "wx", 384).catch(() => {
         throw runtimeFailure("IOS_RUNTIME_CONFLICT");
       });
       this.lockPath = lockPath;
@@ -55764,7 +59112,7 @@ var ManagedIosRuntime = class {
       const pairs = join(this.config.stateDirectory, "pairing", this.udid);
       const images = join(this.config.stateDirectory, "devimages");
       const logs = join(this.config.stateDirectory, "logs");
-      for (const directory of [pairs, images, logs]) await mkdir(directory, { recursive: true, mode: 448 });
+      for (const directory of [pairs, images, logs]) await mkdir2(directory, { recursive: true, mode: 448 });
       const global = ["--udid", this.udid, "--tunnel-info-host", "127.0.0.1", "--tunnel-info-port", String(port)];
       const tunnelLogPath = join(logs, `tunnel-${this.token}.log`);
       this.tunnel = await this.commands.start(
@@ -56277,7 +59625,7 @@ function processStderr(code) {
 }
 
 // src/ios/device-session.ts
-var MAX_RETIRED_TOKENS2 = 256;
+var MAX_RETIRED_TOKENS3 = 256;
 var managedUnsupported = ["adb", "BACK", "helper-prepare", "recording"];
 var externalUnsupported = [
   "adb",
@@ -56289,7 +59637,7 @@ var externalUnsupported = [
   "app-uninstall"
 ];
 var externalUnsupportedWithoutRunnerId = [...externalUnsupported, "app-terminate"];
-var invalidatingCodes2 = /* @__PURE__ */ new Set([
+var invalidatingCodes3 = /* @__PURE__ */ new Set([
   "WDA_UNAVAILABLE",
   "TRANSPORT_LOST",
   "WDA_RESPONSE_INVALID",
@@ -56298,7 +59646,7 @@ var invalidatingCodes2 = /* @__PURE__ */ new Set([
   "IOS_RUNTIME_FAILED",
   "IOS_RUNTIME_NOT_READY"
 ]);
-async function awaitTargetQueue2(queue, signal) {
+async function awaitTargetQueue3(queue, signal) {
   if (!signal) {
     await queue;
     return;
@@ -56377,7 +59725,7 @@ var IosMobileUseService = class {
     const resolvedManaged = managed ?? previousManaged ?? Boolean(this.runtime && !this.prefersExternalSetup);
     if (this.retiredTokens.has(token)) this.retiredTokens.delete(token);
     this.retiredTokens.set(token, { reason, managed: resolvedManaged });
-    while (this.retiredTokens.size > MAX_RETIRED_TOKENS2) {
+    while (this.retiredTokens.size > MAX_RETIRED_TOKENS3) {
       const oldest = this.retiredTokens.keys().next().value;
       if (oldest === void 0) break;
       this.retiredTokens.delete(oldest);
@@ -56483,7 +59831,7 @@ var IosMobileUseService = class {
       try {
         return await operation(current);
       } catch (error62) {
-        if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
+        if (error62 instanceof MobileUseError && invalidatingCodes3.has(error62.code)) {
           this.retireTarget(current.token, "lost", true);
         }
         throw tagIosErrorBinding(error62, isManaged);
@@ -56547,7 +59895,7 @@ var IosMobileUseService = class {
         try {
           goIosVersion = await this.runtime.prerequisites(signal);
         } catch (error62) {
-          if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
+          if (error62 instanceof MobileUseError && invalidatingCodes3.has(error62.code)) {
             for (const session of [...this.targets.values()]) {
               if (session.udid) this.retireTarget(session.token, "lost", true);
             }
@@ -56584,7 +59932,7 @@ var IosMobileUseService = class {
             runtime: this.runtime.status()
           };
         } catch (error62) {
-          if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
+          if (error62 instanceof MobileUseError && invalidatingCodes3.has(error62.code)) {
             this.retireEndpointSessions(endpointId);
           }
           throw tagIosErrorBinding(error62, true);
@@ -56603,7 +59951,7 @@ var IosMobileUseService = class {
         try {
           await this.runtime.verify(primary.token, signal);
         } catch (error62) {
-          if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
+          if (error62 instanceof MobileUseError && invalidatingCodes3.has(error62.code)) {
             this.retireEndpointSessions(managedEndpointId);
           }
           throw tagIosErrorBinding(error62, true);
@@ -56621,7 +59969,7 @@ var IosMobileUseService = class {
           ...this.runtime && goIosVersion !== void 0 ? { runtime: this.runtime.status() } : {}
         };
       } catch (error62) {
-        if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
+        if (error62 instanceof MobileUseError && invalidatingCodes3.has(error62.code)) {
           this.retireEndpointSessions(externalEndpointId);
         }
         throw tagIosErrorBinding(error62, false);
@@ -56780,7 +60128,7 @@ var IosMobileUseService = class {
           await this.runtime.verify(binding.token, signal);
           client = this.clientForUrl(binding.url);
         } catch (error62) {
-          if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
+          if (error62 instanceof MobileUseError && invalidatingCodes3.has(error62.code)) {
             this.retireEndpointSessions(endpointId);
           }
           throw tagIosErrorBinding(error62, true);
@@ -56801,7 +60149,7 @@ var IosMobileUseService = class {
         let settled;
         do {
           settled = existing.queue;
-          await awaitTargetQueue2(settled, signal);
+          await awaitTargetQueue3(settled, signal);
         } while (existing.queue !== settled);
         this.retireTarget(existing.token, "stale", false);
       }
@@ -56836,7 +60184,7 @@ var IosMobileUseService = class {
         });
         checkCancelled(signal);
         const target = {
-          token: randomUUID5(),
+          token: randomUUID7(),
           endpointId,
           ...binding ? { udid: binding.udid, runtimeToken: binding.token } : {},
           wda: client,
@@ -56878,7 +60226,7 @@ var IosMobileUseService = class {
           }
         };
       } catch (error62) {
-        if (error62 instanceof MobileUseError && invalidatingCodes2.has(error62.code)) {
+        if (error62 instanceof MobileUseError && invalidatingCodes3.has(error62.code)) {
           const probedEndpointId = binding ? `ios:usb:${binding.udid}` : `ios:${new URL(client.url).host}`;
           if (createdTarget) {
             this.retireTarget(createdTarget.token, "lost", true);
@@ -56980,7 +60328,7 @@ var IosMobileUseService = class {
         image,
         observation: {
           platform: "ios",
-          observationId: randomUUID5(),
+          observationId: randomUUID7(),
           targetToken: target.token,
           capturedAt: new Date(createdAt).toISOString(),
           captureTiming: { startedAt, durationMs: Math.round(performance.now() - start), screenshotDurationMs, hierarchyDurationMs },
@@ -57209,7 +60557,7 @@ var IosMobileUseService = class {
         await this.dispatch(target, action, previous, live, signal);
       } catch (error62) {
         const failure2 = publicError(error62);
-        if (invalidatingCodes2.has(failure2.code)) this.retireTarget(target.token, "lost", true);
+        if (invalidatingCodes3.has(failure2.code)) this.retireTarget(target.token, "lost", true);
         if (!failure2.actionMayHaveRun) throw failure2;
         return { dispatchStatus: "outcome-unknown", verificationStatus: "unverified", after: null, error: failure2.toJSON() };
       }
@@ -57219,7 +60567,7 @@ var IosMobileUseService = class {
         return { dispatchStatus: "dispatched", verificationStatus: "requires-observation-review", after: after.screen, error: null };
       } catch (error62) {
         const failure2 = publicError(error62);
-        if (invalidatingCodes2.has(failure2.code)) this.retireTarget(target.token, "lost", true);
+        if (invalidatingCodes3.has(failure2.code)) this.retireTarget(target.token, "lost", true);
         return {
           dispatchStatus: "dispatched",
           verificationStatus: "unverified",
@@ -57294,7 +60642,7 @@ var IosMobileUseService = class {
         await target.wda.unlock(target.sessionId, signal);
       } catch (error62) {
         const failure2 = publicError(error62);
-        if (invalidatingCodes2.has(failure2.code) || failure2.code === "CANCELLED") {
+        if (invalidatingCodes3.has(failure2.code) || failure2.code === "CANCELLED") {
           throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
         }
         unlockFailed = true;
@@ -57323,7 +60671,7 @@ var IosMobileUseService = class {
         return { status: "awake-and-unlocked", keyguardDismissed: true };
       } catch (error62) {
         const failure2 = publicError(error62);
-        if (unlockFailed && failure2.code !== "MANUAL_UNLOCK_REQUIRED" && !invalidatingCodes2.has(failure2.code) && failure2.code !== "CANCELLED") {
+        if (unlockFailed && failure2.code !== "MANUAL_UNLOCK_REQUIRED" && !invalidatingCodes3.has(failure2.code) && failure2.code !== "CANCELLED") {
           throw new MobileUseError(
             "WAKE_FAILED",
             "The iOS device could not be unlocked through WDA.",
@@ -57376,7 +60724,7 @@ var IosMobileUseService = class {
         await target.wda.terminateApp(target.sessionId, packageName, signal);
       } catch (error62) {
         const failure2 = publicError(error62);
-        if (invalidatingCodes2.has(failure2.code) || failure2.code === "CANCELLED") {
+        if (invalidatingCodes3.has(failure2.code) || failure2.code === "CANCELLED") {
           throw new MobileUseError(failure2.code, failure2.message, failure2.remediation, false, true);
         }
         throw wdaFailure("APP_TERMINATE_FAILED", true);
@@ -57603,10 +60951,10 @@ var multiPlatformDeviceSelectionInstructions = joinPrompt([
 var multiPlatformHostSetup = {
   stage: "host-setup",
   steps: [
-    "Clarify whether the user wants to connect an Android 11+ device, an iOS 17+ device, or both simultaneously, and guide only the missing host prerequisites for their requested platform(s).",
+    "Clarify whether the user wants to connect an Android 11+ device, an iOS 17+ device (or iOS 18+ signing-free CoreDevice), or both simultaneously, and guide only the missing host prerequisites for their requested platform(s).",
     "For Android: install Android SDK Platform-Tools (or locate Android Studio's SDK platform-tools) so adb is available, enable Developer options and USB or modern Wireless debugging on the phone, and use mobile_start_adb_server if the local ADB server at 127.0.0.1:5037 is not running.",
-    "For iOS (managed USB): use Apple USB services on Windows or macOS with go-ios v1.3.2, a physical iOS 17.4.1+ device with Developer Mode enabled, and MOBILE_USE_IOS_RUNNER_BUNDLE_ID set to a user-signed WebDriverAgent .xctrunner bundle ID; then prepare the chosen ios:usb:<UDID> endpoint via mobile_ios_runtime.",
-    "For iOS (external WDA): start a dedicated user-signed WebDriverAgent Runner and local port forwarding, set MOBILE_USE_WDA_URL to its http://127.0.0.1:<port> endpoint, and reopen Copilot."
+    "For iOS 18+ (signing-free CoreDevice USB on macOS): set MOBILE_USE_IOS_RUNTIME=coredevice on macOS with Xcode 16+ (Xcode 27+ for pure-USB iOS 27+ UniversalHID; Bluetooth pairing + AssistiveTouch on iOS 18\u201326), enable Developer Mode and Trust This Computer on the USB-connected iPhone, and select its ready ios:usb:<UDID> endpoint directly without WebDriverAgent signing or mobile_ios_runtime.",
+    "For iOS 17.4.1+ (managed USB or external WDA): use go-ios v1.3.2 with MOBILE_USE_IOS_RUNNER_BUNDLE_ID and mobile_ios_runtime on Windows/macOS, or start a dedicated user-signed WebDriverAgent Runner and set MOBILE_USE_WDA_URL to http://127.0.0.1:<port>."
   ]
 };
 function buildMultiPlatformSelectDeviceSetup(selectableCount) {
@@ -57834,7 +61182,7 @@ function setupForDevices(devices) {
 }
 
 // src/multi-platform-service.ts
-var MAX_RETIRED_TOKENS3 = 256;
+var MAX_RETIRED_TOKENS4 = 256;
 var unconfiguredIosCodes = /* @__PURE__ */ new Set([
   "IOS_RUNTIME_CONFIG_INVALID",
   "WDA_CONFIG_INVALID",
@@ -57918,6 +61266,12 @@ var MultiPlatformMobileService = class {
   get defaultIosManaged() {
     return this.iosManaged && !Boolean(this.iosService.prefersExternalSetup);
   }
+  get defaultIosMode() {
+    if (this.iosService.setupMode === "coredevice") {
+      return "coredevice";
+    }
+    return this.defaultIosManaged;
+  }
   ensureRunning(signal) {
     if (this.stopped) {
       throw new MobileUseError(
@@ -57929,6 +61283,7 @@ var MultiPlatformMobileService = class {
     checkCancelled(signal);
   }
   handleBackendTargetDisposed(token, platform, disposition, meta3) {
+    const metaBinding = meta3?.iosMode ?? meta3?.iosManaged;
     if (disposition === "cleared") {
       this.activeTokens.delete(token);
       this.retiredTokens.delete(token);
@@ -57943,12 +61298,12 @@ var MultiPlatformMobileService = class {
       this.recordRetired(
         token,
         platform,
-        meta3?.iosManaged ?? active?.iosManaged ?? retired?.iosManaged ?? false
+        metaBinding ?? active?.iosManaged ?? retired?.iosManaged ?? false
       );
     } else if (this.inFlightSelections > 0) {
       this.pendingDisposed.set(token, {
         disposition,
-        ...meta3?.iosManaged !== void 0 ? { iosManaged: meta3.iosManaged } : {}
+        ...metaBinding !== void 0 ? { iosManaged: metaBinding } : {}
       });
     }
   }
@@ -57956,7 +61311,7 @@ var MultiPlatformMobileService = class {
     this.activeTokens.delete(token);
     this.retiredTokens.delete(token);
     this.retiredTokens.set(token, { platform, iosManaged });
-    while (this.retiredTokens.size > MAX_RETIRED_TOKENS3) {
+    while (this.retiredTokens.size > MAX_RETIRED_TOKENS4) {
       const oldest = this.retiredTokens.keys().next().value;
       if (oldest === void 0) break;
       this.retiredTokens.delete(oldest);
@@ -58040,7 +61395,7 @@ var MultiPlatformMobileService = class {
           setup: setup2
         };
       } catch (error62) {
-        throw tagErrorPlatform(error62, "ios", getIosErrorBinding(error62) ?? this.defaultIosManaged);
+        throw tagErrorPlatform(error62, "ios", getIosErrorBinding(error62) ?? this.defaultIosMode);
       }
     }
     const [androidSettled, iosSettled] = await Promise.allSettled([
@@ -58064,7 +61419,7 @@ var MultiPlatformMobileService = class {
         ...setup2 ? { setup: setup2 } : {}
       };
     })();
-    const iosFailureManaged = iosSettled.status === "rejected" ? getIosErrorBinding(iosSettled.reason) ?? this.defaultIosManaged : this.defaultIosManaged;
+    const iosFailureManaged = iosSettled.status === "rejected" ? getIosErrorBinding(iosSettled.reason) ?? this.defaultIosMode : this.defaultIosMode;
     const iosEntry = iosSettled.status === "fulfilled" ? { ...iosSettled.value, setup: setupForIosDoctor(iosSettled.value) } : (() => {
       const failure2 = tagErrorPlatform(iosSettled.reason, "ios", iosFailureManaged);
       const setup2 = setupForIosError(failure2.code, iosFailureManaged);
@@ -58119,6 +61474,17 @@ var MultiPlatformMobileService = class {
   async iosRuntime(action, signal) {
     this.ensureRunning(signal);
     if (!this.iosService.iosRuntime) {
+      if (this.iosService.setupMode === "coredevice") {
+        throw tagErrorPlatform(
+          new MobileUseError(
+            "UNSUPPORTED_OPERATION",
+            "mobile_ios_runtime is not used when MOBILE_USE_IOS_RUNTIME=coredevice.",
+            "Signing-free Xcode 27 CoreDevice mode needs no WebDriverAgent runtime. Call mobile_list_devices and select a ready ios:usb:<UDID> endpoint directly with mobile_select_device."
+          ),
+          "ios",
+          "coredevice"
+        );
+      }
       throw tagErrorPlatform(
         new MobileUseError(
           "IOS_RUNTIME_CONFIG_INVALID",
@@ -58154,14 +61520,14 @@ var MultiPlatformMobileService = class {
     if (platform === "ios") {
       try {
         const devices2 = (await this.iosService.listDevices(signal)).map((device) => normalizeEndpointPlatform(device, "ios"));
-        const setup2 = setupForIosDevices(devices2, this.defaultIosManaged);
+        const setup2 = setupForIosDevices(devices2, this.defaultIosMode);
         return {
           devices: devices2,
           platforms: { ios: { status: "ok", platform: "ios", deviceCount: devices2.length, setup: setup2 } },
           setup: setup2
         };
       } catch (error62) {
-        throw tagErrorPlatform(error62, "ios", getIosErrorBinding(error62) ?? this.defaultIosManaged);
+        throw tagErrorPlatform(error62, "ios", getIosErrorBinding(error62) ?? this.defaultIosMode);
       }
     }
     const [androidSettled, iosSettled] = await Promise.allSettled([
@@ -58187,12 +61553,12 @@ var MultiPlatformMobileService = class {
         ...setup2 ? { setup: setup2 } : {}
       };
     })();
-    const iosFailureManaged = iosSettled.status === "rejected" ? getIosErrorBinding(iosSettled.reason) ?? this.defaultIosManaged : this.defaultIosManaged;
+    const iosFailureManaged = iosSettled.status === "rejected" ? getIosErrorBinding(iosSettled.reason) ?? this.defaultIosMode : this.defaultIosMode;
     const iosEntry = iosSettled.status === "fulfilled" ? {
       status: "ok",
       platform: "ios",
       deviceCount: iosDevices.length,
-      setup: setupForIosDevices(iosDevices, this.defaultIosManaged)
+      setup: setupForIosDevices(iosDevices, this.defaultIosMode)
     } : (() => {
       const failure2 = tagErrorPlatform(iosSettled.reason, "ios", iosFailureManaged);
       const setup2 = setupForIosError(failure2.code, iosFailureManaged);
@@ -58215,13 +61581,13 @@ var MultiPlatformMobileService = class {
     if (selectableCount > 0) {
       setup = buildMultiPlatformSelectDeviceSetup(selectableCount);
     } else if (devices.length > 0 && androidDevices.length === 0) {
-      setup = setupForIosDevices(iosDevices, this.defaultIosManaged);
+      setup = setupForIosDevices(iosDevices, this.defaultIosMode);
     } else if (devices.length > 0 && iosDevices.length === 0) {
       setup = setupForDevices(androidDevices);
     } else if (androidSettled.status === "fulfilled" && iosSettled.status === "rejected") {
       setup = setupForDevices(androidDevices);
     } else if (iosSettled.status === "fulfilled" && androidSettled.status === "rejected") {
-      setup = setupForIosDevices(iosDevices, this.defaultIosManaged);
+      setup = setupForIosDevices(iosDevices, this.defaultIosMode);
     } else {
       setup = multiPlatformHostSetup;
     }
@@ -58237,10 +61603,10 @@ var MultiPlatformMobileService = class {
     this.inFlightSelections += 1;
     try {
       if (targetPlatform === "ios") {
-        const requestedManaged = isManagedIosEndpointId(endpointId) ? this.iosManaged : false;
+        const requestedManaged = this.iosService.setupMode === "coredevice" ? "coredevice" : isManagedIosEndpointId(endpointId) ? this.iosManaged : false;
         try {
           const selected = await this.iosService.selectDevice(endpointId, signal);
-          const endpointManaged = isManagedIosEndpointId(selected.endpoint.endpointId) || selected.identity.udid !== void 0;
+          const endpointManaged = this.iosService.setupMode === "coredevice" ? "coredevice" : isManagedIosEndpointId(selected.endpoint.endpointId) || selected.identity.udid !== void 0;
           const deviceKey = selected.identity.udid ?? null;
           for (const [existingToken, entry] of [...this.activeTokens.entries()]) {
             if (entry.platform === "ios" && existingToken !== selected.targetToken && (entry.endpointId === selected.endpoint.endpointId || deviceKey !== null && entry.deviceKey === deviceKey)) {
@@ -58397,7 +61763,7 @@ function createMobileService(environment = process.env, options = {}) {
   const iosMode = rawIosMode ?? "managed";
   const rawRunnerBundleId = environment.MOBILE_USE_IOS_RUNNER_BUNDLE_ID;
   const configuredRunnerBundleId = rawRunnerBundleId && iosBundleIdSchema.safeParse(rawRunnerBundleId).success ? rawRunnerBundleId : void 0;
-  const iosService = iosMode === "external" ? new IosMobileUseService(environment.MOBILE_USE_WDA_URL, Date.now, void 0, false, configuredRunnerBundleId) : new IosMobileUseService(
+  const iosService = iosMode === "coredevice" ? new CoreDeviceIosService(options.iosCoreDevice ?? new SwiftCoreDeviceBridge(environment)) : iosMode === "external" ? new IosMobileUseService(environment.MOBILE_USE_WDA_URL, Date.now, void 0, false, configuredRunnerBundleId) : new IosMobileUseService(
     environment.MOBILE_USE_WDA_URL,
     Date.now,
     new ManagedIosRuntimePool(
@@ -58412,7 +61778,7 @@ function createMobileService(environment = process.env, options = {}) {
   );
   return new MultiPlatformMobileService(androidService, iosService, {
     hasExplicitIosConfig: Boolean(
-      rawIosMode !== void 0 || environment.MOBILE_USE_WDA_URL !== void 0 || environment.MOBILE_USE_IOS_RUNNER_BUNDLE_ID !== void 0 || environment.MOBILE_USE_IOS_RUNNER_IPA !== void 0 || environment.MOBILE_USE_GO_IOS_PATH !== void 0 || environment.MOBILE_USE_IOS_TUNNEL_PORT !== void 0 || environment.MOBILE_USE_IOS_WDA_PORT !== void 0 || environment.MOBILE_USE_IOS_STATE_DIR !== void 0
+      rawIosMode !== void 0 || environment.MOBILE_USE_WDA_URL !== void 0 || environment.MOBILE_USE_IOS_RUNNER_BUNDLE_ID !== void 0 || environment.MOBILE_USE_IOS_RUNNER_IPA !== void 0 || environment.MOBILE_USE_GO_IOS_PATH !== void 0 || environment.MOBILE_USE_IOS_TUNNEL_PORT !== void 0 || environment.MOBILE_USE_IOS_WDA_PORT !== void 0 || environment.MOBILE_USE_IOS_STATE_DIR !== void 0 || environment.MOBILE_USE_IOS_BRIDGE_PATH !== void 0 || environment.MOBILE_USE_IOS_BT_ADDRESS !== void 0
     )
   });
 }
@@ -58582,7 +61948,7 @@ var multiPlatformOnboardingPrelude = joinPrompt([
   "A missing host stack on one platform does not block ready devices on the other platform: guide setup only for the platform(s) the user actually wants to use.",
   "Never install host software, sign or pair iOS Runners, enable debugging, or accept device trust prompts automatically.",
   "For Android ADB daemon unavailability during an Android task, call mobile_start_adb_server without a separate conversational approval question; it affects only local ADB (127.0.0.1:5037) and never disturbs active iOS sessions.",
-  "For USB iOS endpoints (ios:usb:<UDID>) requiring managed WebDriverAgent startup, obtain explicit approval for that exact endpoint before calling mobile_ios_runtime (action.kind: start), poll status, wait for explicit user confirmation of Developer App trust before confirm_trust, and select the endpoint once ready."
+  "For signing-free macOS CoreDevice mode (MOBILE_USE_IOS_RUNTIME=coredevice on iOS 18+ USB hardware with Xcode 16+; pure USB UniversalHID on iOS 27+/Xcode 27+ or USB + macOS Bluetooth HID on iOS 18\u201326), ready ios:usb:<UDID> endpoints need no WDA signing or mobile_ios_runtime\u2014select the approved endpoint directly with mobile_select_device. For managed WebDriverAgent USB endpoints, obtain explicit approval for that exact endpoint before calling mobile_ios_runtime (action.kind: start), poll status, wait for explicit user confirmation of Developer App trust before confirm_trust, and select the endpoint once ready."
 ]);
 var multiDeviceIsolationInstructions = joinPrompt([
   "Multiple Android and iOS devices can be selected concurrently. Each mobile_select_device call returns a distinct targetToken bound to that exact physical endpoint.",
@@ -58592,8 +61958,8 @@ var multiDeviceIsolationInstructions = joinPrompt([
 var platformCapabilityInstructions = joinPrompt([
   "Use mobile_observe, mobile_tap, mobile_swipe, mobile_press_key, mobile_input_text, and mobile_app_management across selected targets according to each target's platform capabilities.",
   "Android targets support tap/long_press/double_tap (with approved gesture-helper prepare), swipe, BACK/HOME/ENTER, ASCII and prepared-helper Unicode text input (appended at end of active focused EditText; window IDs are capture-local and pointerTarget buttons preserve native clickable flags; background node focus does not authorize typing), mobile_wake (waking and verified unsecured-keyguard dismissal), mobile_screen_recording (capabilities/start/status/stop silent MP4), and mobile_app_management (list/foreground/launch/terminate/install/uninstall).",
-  "iOS targets use WebDriverAgent over screenshot-pixel coordinates (converted to iOS points), support tap/long_press/double_tap and Unicode text input at the current cursor without helper prepare, support HOME and ENTER (never BACK; ENTER requires an unchanged focused non-password native editor and never submits prohibited iOS actions), support mobile_wake (verifying unlocked state and dismissing only an unsecured lock screen), and support mobile_app_management foreground/launch/terminate by exact Bundle ID plus managed-USB list/install(.ipa)/uninstall (external-WDA-only targets reject list/install/uninstall).",
-  "mobile_screen_recording, mobile_start_adb_server, helper prepare, and BACK are Android-only and fail explicitly on iOS targets; never simulate iOS BACK with a guessed swipe or start unapproved recording streams.",
+  "iOS targets use either signing-free macOS CoreDevice USB services on iOS 18+ (MOBILE_USE_IOS_RUNTIME=coredevice) or WebDriverAgent over screenshot-pixel coordinates (converted to iOS points), support tap/long_press/double_tap and text input at the current cursor without helper prepare, support HOME and ENTER (never BACK; ENTER requires an unchanged focused non-password native editor and never submits prohibited iOS actions), support mobile_wake (verifying unlocked state and dismissing only an unsecured lock screen), support silent MP4 mobile_screen_recording on CoreDevice iOS 18+ USB targets, and support mobile_app_management foreground/launch/terminate by exact Bundle ID plus CoreDevice/managed-USB list/install/uninstall (external-WDA-only targets reject list/install/uninstall).",
+  "mobile_start_adb_server, helper prepare, and BACK are Android-only and fail explicitly on iOS targets (and mobile_screen_recording fails on WDA-backed iOS targets); never simulate iOS BACK with a guessed swipe or start unapproved recording streams.",
   "In screenshot-free mode (includeScreenshot: false), neither platform captures images during observation, input revalidation, or post-action results; coordinate gestures are blocked without screenshots.",
   "Pointer gestures enforce metadata-first guards and local visual fallback bounds ({x,y,width,height}) where supported; changed, disabled, or ambiguous controls never fall back to pixels, and stale observations are never proof of an app security block. Never replay uncertain mutations or inputs."
 ]);
@@ -58629,7 +61995,7 @@ var multiPlatformToolPrompts = {
   mobile_doctor: {
     title: "Check mobile setup",
     description: joinPrompt([
-      "Start here on first use: diagnose Android (Platform-Tools/ADB) and iOS (managed go-ios v1.3.2 USB runtime or configured local WDA) host readiness (or pass optional platform='android'|'ios') and return next-step setup guidance.",
+      "Start here on first use: diagnose Android (Platform-Tools/ADB) and iOS (signing-free CoreDevice USB on iOS 18+, managed go-ios v1.3.2 USB runtime, or configured local WDA) host readiness (or pass optional platform='android'|'ios') and return next-step setup guidance.",
       "Read-only host/status check only: never starts servers/tunnels, installs software, pairs, signs, captures screens, or creates device sessions.",
       "One unconfigured platform does not block a ready platform; follow with mobile_list_devices."
     ])
@@ -58639,7 +62005,7 @@ var multiPlatformToolPrompts = {
     title: "List devices",
     description: joinPrompt([
       "List connected Android ADB endpoints and available iOS USB/WDA endpoints (or pass optional platform='android'|'ios') with platform labels, states, and setup guidance.",
-      "Discovery is read-only: never starts runtimes, installs Runners, pairs devices, or creates sessions. Unready USB iOS endpoints require explicit mobile_ios_runtime startup before selection.",
+      "Discovery is read-only: never starts runtimes, installs Runners, pairs devices, or creates sessions. Ready CoreDevice USB endpoints select directly; unready managed-WDA USB endpoints require explicit mobile_ios_runtime startup before selection.",
       multiPlatformDeviceSelectionInstructions
     ])
   },
@@ -58648,7 +62014,7 @@ var multiPlatformToolPrompts = {
     description: joinPrompt([
       multiPlatformDeviceSelectionInstructions,
       "Select an exact endpointId from mobile_list_devices and return an isolated targetToken without invalidating other distinct physical devices.",
-      "Qualifies real Android 11+ hardware/wireless transport on Android, or creates an exclusive owned WDA session on physical iOS 17+ hardware (rejecting foreign sessions). Re-selecting the same physical device invalidates only its prior token."
+      "Qualifies real Android 11+ hardware/wireless transport on Android, binds a signing-free CoreDevice USB session on physical iOS 18+ hardware (pure USB UniversalHID on iOS 27+/Xcode 27+ or USB + macOS Bluetooth HID on iOS 18\u201326), or creates an exclusive owned WDA session on physical iOS 17+ hardware (rejecting foreign sessions). Re-selecting the same physical device invalidates only its prior token."
     ])
   },
   mobile_observe: {
@@ -58699,7 +62065,7 @@ var multiPlatformToolPrompts = {
   mobile_screen_recording: {
     title: "Screen recording",
     description: joinPrompt([
-      "Android targets only: check native capabilities, start, inspect status, or stop/export a silent primary-display MP4 for the selected Android targetToken (unsupported on iOS targets).",
+      "Android targets and signing-free CoreDevice iOS 18+ USB targets (Android targets only when using WDA-backed iOS runtimes): check native capabilities, start, inspect status, or stop/export a silent primary-display MP4 for the selected targetToken.",
       androidToolPrompts.mobile_screen_recording.description
     ])
   },
@@ -58708,7 +62074,7 @@ var multiPlatformToolPrompts = {
     description: joinPrompt([
       "Manage apps on the selected targetToken without screenshots or observationId; mutations invalidate that target's prior observations.",
       "Android supports list, foreground, launch, terminate (requires specific or scoped session consent), install (local .apk, one-action explicit approval), and uninstall (deletes current-user app data, one-action explicit approval) using Android packageName.",
-      "iOS supports foreground, launch, and terminate (via WDA, requires specific or scoped session consent, protecting the active WDA Runner and SpringBoard; external-WDA targets require MOBILE_USE_IOS_RUNNER_BUNDLE_ID for terminate so the Runner identity can be verified) using exact iOS Bundle ID in packageName, plus managed-USB list, install (local signed .ipa, one-action explicit approval), and uninstall (one-action explicit approval, protecting the active Runner); list/install/uninstall fail with UNSUPPORTED_OPERATION on external-WDA-only targets. Never retry uncertain mutations."
+      "iOS supports foreground, launch, and terminate (requires specific or scoped session consent, protecting SpringBoard and any active WDA Runner; external-WDA targets require MOBILE_USE_IOS_RUNNER_BUNDLE_ID for terminate so the Runner identity can be verified) using exact iOS Bundle ID in packageName, plus CoreDevice USB (.app/.ipa) and managed-USB (.ipa) list, install (one-action explicit approval), and uninstall (one-action explicit approval); list/install/uninstall fail with UNSUPPORTED_OPERATION on external-WDA-only targets. Never retry uncertain mutations."
     ])
   }
 };
@@ -58856,7 +62222,11 @@ function createMobileUseServer(service) {
     { name: SERVER_NAME, version: SERVER_VERSION },
     { instructions: prompts.instructions }
   );
-  const execute2 = (operation, platformHint) => safelyMultiPlatform(operation, () => service.defaultIosManaged ?? service.iosManaged, platformHint);
+  const execute2 = (operation, platformHint) => safelyMultiPlatform(
+    operation,
+    () => service.defaultIosMode ?? service.defaultIosManaged ?? service.iosManaged,
+    platformHint
+  );
   server.registerTool("mobile_ios_runtime", {
     ...prompts.tools.mobile_ios_runtime,
     inputSchema: external_exports.strictObject({ action: iosRuntimeActionSchema }),

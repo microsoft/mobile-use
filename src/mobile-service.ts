@@ -12,10 +12,12 @@ export type MobilePlatform = "android" | "ios";
 
 export type TargetDisposition = "retired" | "cleared";
 
+export type IosSetupMode = "managed" | "external" | "coredevice";
+
 export type TargetDisposedHandler = (
   token: string,
   disposition: TargetDisposition,
-  meta?: { iosManaged?: boolean },
+  meta?: { iosManaged?: boolean; iosMode?: IosSetupMode },
 ) => void;
 
 export interface PlatformFilterOptions {
@@ -41,6 +43,15 @@ export type IosDoctor = {
   platform: "ios";
   goIosVersion: string;
   runtime: IosRuntimeStatus;
+} | {
+  status: "ready";
+  platform: "ios";
+  mode: "coredevice";
+  xcodeVersion: string;
+  bridgePath: string;
+  deviceCount: number;
+  iosVersion?: string;
+  model?: string;
 };
 
 export type MobileDoctor = AndroidDoctor | IosDoctor;
@@ -150,6 +161,7 @@ export interface AndroidMobileService extends CommonTargetMethods {
 
 export interface IosMobileService extends CommonTargetMethods {
   readonly platform: "ios";
+  readonly setupMode?: IosSetupMode;
   readonly iosRuntime?: (action: IosRuntimeAction, signal?: AbortSignal) => Promise<IosRuntimeStatus>;
   readonly prefersExternalSetup?: boolean;
   onTargetDisposed?: TargetDisposedHandler;
@@ -169,6 +181,7 @@ export interface MultiPlatformService extends CommonTargetMethods {
   readonly platform: "multi-platform";
   readonly iosManaged: boolean;
   readonly defaultIosManaged?: boolean;
+  readonly defaultIosMode?: boolean | IosSetupMode;
   iosRuntime(action: IosRuntimeAction, signal?: AbortSignal): Promise<IosRuntimeStatus>;
   doctor(options?: PlatformFilterOptions | AbortSignal, signal?: AbortSignal): Promise<MultiPlatformDoctor>;
   listDevices(options?: PlatformFilterOptions | AbortSignal, signal?: AbortSignal): Promise<MultiPlatformDeviceList>;

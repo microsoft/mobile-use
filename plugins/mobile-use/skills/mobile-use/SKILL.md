@@ -1,23 +1,39 @@
 ---
 name: mobile-use
-description: Set up and use mobile-use with physical Android 11+ and iOS 17+ (experimental preview) phones or tablets. Guide Android Platform-Tools or iOS WebDriverAgent setup; then observe and interact with selected devices, manage apps, and record Android screens or install/uninstall Android APKs only with explicit user approval.
+description: Set up and use mobile-use with physical Android 11+ and iOS 17+ (including signing-free macOS CoreDevice USB on iOS 18+ and WebDriverAgent on iOS 17+) phones or tablets. Guide host/device setup, observe and interact with selected devices, manage apps, and record screens only with explicit user approval.
 ---
 
 # Real-device mobile-use
 
-Use the mobile-use MCP tools, not ad-hoc ADB, `go-ios`, or shell commands. Node 22.2+ (Node 24 LTS recommended) is required (Android hosts: Windows, macOS, or Linux; iOS hosts: Windows or macOS). The server supports Android 11+ and iOS 17+ devices simultaneously in the same session without platform-switching environment variables. For Android 11+ devices, Android SDK Platform-Tools and USB or modern Wireless debugging are prerequisites. For physical iOS 17+ devices, read the [iOS setup and WDA workflow reference](references/ios-setup.md) before guiding setup, calling `mobile_ios_runtime`, or controlling an iPhone/iPad. Guide users through missing setup steps for the platform(s) they want to use; a missing host stack on one platform never blocks ready devices on the other. This plugin does not install host prerequisites, sign iOS Runners, pair devices, change debugging settings, or provide a remote device service.
+Use the mobile-use MCP tools, not ad-hoc ADB, `go-ios`, `devicectl`, or shell commands. Node 22.2+ (Node 24 LTS recommended) is required (Android hosts: Windows, macOS, or Linux; iOS hosts: macOS for signing-free CoreDevice iOS 18+, or Windows/macOS for WDA iOS 17+). The server supports Android 11+ and iOS 17+ devices simultaneously in the same session without platform-switching environment variables. For Android 11+ devices, Android SDK Platform-Tools and USB or modern Wireless debugging are prerequisites. For physical iOS devices, read the [iOS setup and WDA workflow reference](references/ios-setup.md) before guiding setup, calling `mobile_ios_runtime`, or controlling an iPhone/iPad. Guide users through missing setup steps for the platform(s) they want to use; a missing host stack on one platform never blocks ready devices on the other. This plugin does not install host prerequisites, sign iOS Runners, pair devices, change debugging settings, or provide a remote device service.
+
+## Agent quick-start playbook
+
+Follow this exact sequence to get productive immediately without wasted tool calls:
+
+1. **Diagnose & discover (always first in a session)**: Call `mobile_doctor`, then `mobile_list_devices`. Never assume an empty list is a setup error or vice versa.
+2. **Connect & select by runtime path**:
+   - **Android (`android:*`)**: If `ADB_SERVER_UNAVAILABLE`, call **`mobile_start_adb_server`** directly, then select the target endpoint with `mobile_select_device`.
+   - **iOS Signing-Free USB (`MOBILE_USE_IOS_RUNTIME=coredevice`, macOS + Xcode 16+ + iOS 18+)**: **Never** call `mobile_ios_runtime`. Select the user-approved ready `ios:usb:<UDID>` endpoint directly via `mobile_select_device` (iOS 27+/Xcode 27+ uses pure USB `UniversalHID`; iOS 18–26 uses USB `CoreDevice`/`CoreMediaIO` + macOS Bluetooth HID with AssistiveTouch).
+   - **iOS Managed WDA USB (`MOBILE_USE_IOS_RUNTIME=managed`, iOS 17.4.1+)**: After explicit user approval for `ios:usb:<UDID>`, call `mobile_ios_runtime(start)` -> poll `status(runtimeToken)` -> wait for user Developer App trust confirmation -> `confirm_trust` -> `mobile_select_device`.
+   - **iOS External WDA (`MOBILE_USE_WDA_URL`)**: Call `mobile_select_device` on the ready endpoint.
+3. **Observe -> Act -> Verify loop**: Call `mobile_observe(targetToken)` -> pass `targetToken` + the returned single-use `observationId` (`<= 120s` old) to **one** action (`mobile_tap`, `mobile_swipe`, `mobile_input_text`, or `mobile_press_key`) -> inspect the returned post-action observation (`after`) before deciding the next step.
+4. **Platform capability cheatsheet**:
+   - `prepare` helper (`mobile_tap` / `mobile_input_text`): **Android only**. iOS executes `double_tap` and `type_text` directly and rejects `prepare`.
+   - `mobile_press_key`: Android supports `BACK`, `HOME`, `ENTER`; iOS supports `HOME` and `ENTER` (in a focused non-password editor) and rejects `BACK` (never fake `BACK` with a guessed swipe).
+   - `mobile_screen_recording`: Supported on **Android** and **signing-free CoreDevice iOS 18+ USB** (`capabilities` -> `start` -> `status` -> `stop`); unsupported on WDA-backed iOS.
 
 ## Tool categories
 
 | Category | Tool and operations |
 | --- | --- |
 | App management | `mobile_app_management`: `action.kind` is `list`, `foreground`, `launch`, `terminate`, `install`, or `uninstall` (`foreground` and `launch` by Bundle ID on iOS). |
-| Screen recording | `mobile_screen_recording`: Android-only; `action.kind` is `capabilities`, `start`, `status`, or `stop`. |
+| Screen recording | `mobile_screen_recording`: Android and CoreDevice iOS 18+ USB (`MOBILE_USE_IOS_RUNTIME=coredevice`); `action.kind` is `capabilities`, `start`, `status`, or `stop`. |
 | Taps | `mobile_tap`: `action.kind` is `tap`, `long_press`, `double_tap`, or Android-only double-tap helper `prepare`. |
 | Swipes | `mobile_swipe`: `from`, `to`, optional `durationMs` and scrollable `elementRef`; otherwise full-surface `bounds` for visual fallback. |
 | Back/Home/Enter | `mobile_press_key`: `key` is `BACK`, `HOME`, or `ENTER` (iOS supports `HOME` and `ENTER` in an unchanged focused non-password editor). |
 | Input text | `mobile_input_text`: `action.kind` is `type_text` or Android-only helper `prepare`. |
-| Device setup and observation | `mobile_doctor`, `mobile_start_adb_server`, `mobile_ios_runtime` (managed iOS USB), `mobile_list_devices`, `mobile_select_device`, `mobile_wake` (Android), `mobile_observe`. |
+| Device setup and observation | `mobile_doctor`, `mobile_start_adb_server`, `mobile_ios_runtime` (managed iOS USB), `mobile_list_devices`, `mobile_select_device`, `mobile_wake` (Android and iOS), `mobile_observe`. |
 
 All selected-device tools require `targetToken`. Tap/long-press/double-tap and text entry require `action.observationId`; swipe and key input require top-level `observationId`. Helper `prepare` operations require no observation, never perform the subsequent tap/text action, and require a fresh observation afterward. App management and screen recording take no observation. There is no generic `mobile_act` tool.
 
@@ -102,7 +118,7 @@ Generic tap/key/text actions can have consequences. Authentication and credentia
 
 ## Screen recording
 
-On Android (recording is unsupported on iOS), after first-use checks and endpoint selection under Workflow, call `mobile_screen_recording` with `action: { kind: "capabilities" }` before asking for recording approval. This reads native help only: no screenshots, recording, authentication UI, wake, or observation invalidation. Before **start**, obtain explicit consent for the selected device, non-sensitive screen content, duration or unlimited capture, and local destination. Screenshot-free observation permission never authorizes recording. Require an already awake/unlocked phone; never wake implicitly, record authentication, navigate to sensitive content during capture, or bypass protected capture. Recording does not read or validate Android-user identity or detect user switches. Native screenrecord captures the shared display, not an isolated user session. The caller supervises approved content and consent throughout capture; the tool provides no cross-user isolation.
+On Android and signing-free CoreDevice iOS 18+ USB targets (recording is unsupported on WDA-backed iOS targets), after first-use checks and endpoint selection under Workflow, call `mobile_screen_recording` with `action: { kind: "capabilities" }` before asking for recording approval. This reads native help only: no screenshots, recording, authentication UI, wake, or observation invalidation. Before **start**, obtain explicit consent for the selected device, non-sensitive screen content, duration or unlimited capture, and local destination. Screenshot-free observation permission never authorizes recording. Require an already awake/unlocked phone; never wake implicitly, record authentication, navigate to sensitive content during capture, or bypass protected capture. Recording does not read or validate Android-user identity or detect user switches. Native screenrecord captures the shared display, not an isolated user session. The caller supervises approved content and consent throughout capture; the tool provides no cross-user isolation.
 
 Before any recording operation, read the [screen recording reference](references/screen-recording.md) for action arguments, Android duration limits, and lifecycle/error recovery. Never silently shorten a requested duration or assume unlimited support. Never reuse blanket helper/app consent or ask twice for the same recording scope. Never automatically replay uncertain start/stop/export. Always stop to save. Unlimited capture can exhaust storage or continue after disconnect/shutdown; the user must verify capture stopped. Never silently reconnect, switch endpoints, or recover/export through a new selection.
 
@@ -112,12 +128,12 @@ After first-use checks and selection under Workflow, `mobile_app_management` use
 
 | `action.kind` | Input and behavior |
 | --- | --- |
-| `list` | List installed app identifiers (current Android user packages including system packages on Android; managed-USB installed Bundle IDs on iOS; unsupported on external-WDA-only iOS targets). |
+| `list` | List installed app identifiers (current Android user packages including system packages on Android; CoreDevice and managed-USB installed Bundle IDs on iOS; unsupported on external-WDA-only iOS targets). |
 | `foreground` | Read the primary display's foreground package/activity/user, or explicit `null` when no activity is resumed (Bundle ID/pid on iOS). |
 | `launch` | `action.packageName`; launch the specifically requested installed app and verify foreground identity. |
-| `terminate` | `action.packageName`; force-stop activities/services with stopped-flag verification on Android, or WDA terminate with foreground verification on iOS (protecting the active WDA Runner and SpringBoard). |
-| `install` | `action.filePath`; install one existing local `.apk` on Android (1 byte to 512 MiB, 120s limit) or signed local `.ipa` on managed-USB iOS (1 byte to 1 GiB, 300s limit); returns `packageName: null`. |
-| `uninstall` | `action.packageName`; delete the app and its data (current-user app on Android, verified absent; managed-USB iOS app excluding the active WDA Runner). |
+| `terminate` | `action.packageName`; force-stop activities/services with stopped-flag verification on Android, or CoreDevice/WDA terminate with foreground verification on iOS (protecting the active WDA Runner and SpringBoard). |
+| `install` | `action.filePath`; install one existing local `.apk` on Android (1 byte to 512 MiB, 120s limit) or local `.ipa` on CoreDevice/managed-USB iOS (1 byte to 1 GiB, 300s limit); returns `packageName: null`. |
+| `uninstall` | `action.packageName`; delete the app and its data (current-user app on Android, verified absent; CoreDevice/managed-USB iOS app excluding SpringBoard and the active WDA Runner). |
 
 Obtain specific authorization or matching scoped session consent before termination; force-stop may discard unsaved app state. Installation and uninstallation always need one-action explicit approval naming the package/file and device (including app-data deletion for uninstall); never offer session approval for them. Ask only if that exact authorization is missing. Installation requires an absolute local path to a readable regular `.apk` (Android) or signed `.ipa` (managed-USB iOS); no URLs, network/UNC/device paths, symlinks, special files, downloads, permission/downgrade flags, or automatic launch. Mutating app operations invalidate old observations even on failure; observe again before UI input. The combined tool has conservative mutating/destructive annotations. Never suggest allowing the entire app-management tool to avoid prompts for reads. Never retry a mutation automatically if `actionMayHaveRun` is true.
 
